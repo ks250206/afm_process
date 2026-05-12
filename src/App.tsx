@@ -60,7 +60,6 @@ function App() {
   const [afterColorRangeDirty, setAfterColorRangeDirty] = useState(false);
   const [filterColorRangeDirty, setFilterColorRangeDirty] = useState(false);
   const [histogramXRangeDirty, setHistogramXRangeDirty] = useState(false);
-  const [status, setStatus] = useState("Data is loading.");
   const [error, setError] = useState<string | null>(null);
 
   const imageShape = useMemo(() => {
@@ -178,12 +177,11 @@ function App() {
       setHistory((items) => [...items.slice(-19), snapshot]);
       setRegions((items) => items.filter((region) => region.id !== selectedRegion.id));
       setSelectedRegionId(null);
-      setStatus(`${selectedLabel ?? "Selected mask"} deleted.`);
     }
 
     window.addEventListener("keydown", handleDeleteKey);
     return () => window.removeEventListener("keydown", handleDeleteKey);
-  }, [regions, selectedLabel, selectedRegion]);
+  }, [regions, selectedRegion]);
 
   async function handleCsvUpload(event: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = event.target.files?.[0];
@@ -195,8 +193,6 @@ function App() {
       setError(null);
       const nextDocument = decodeAfmCsvDocument(await file.arrayBuffer());
       const nextImage = nextDocument.matrix;
-      const rows = nextImage.length;
-      const cols = nextImage[0]?.length ?? 0;
       setImage(nextImage);
       setCsvDocument(nextDocument);
       setBeforeColorRange(getMatrixRange(nextImage));
@@ -212,7 +208,6 @@ function App() {
       setRegions([]);
       setSelectedRegionId(null);
       setHistory([]);
-      setStatus(`CSV loaded: ${file.name} (${rows} x ${cols})`);
     } catch (csvError) {
       setError(getErrorMessage(csvError));
     } finally {
@@ -236,7 +231,6 @@ function App() {
         ...nextRegions,
       ]);
       setSelectedRegionId(nextRegions[0]?.id ?? null);
-      setStatus(`${maskMode} mask imported as ${nextRegions.length} region(s): ${file.name}`);
     } catch (maskError) {
       setError(getErrorMessage(maskError));
     } finally {
@@ -336,10 +330,6 @@ function App() {
         imageShape.rows,
         imageShape.cols,
       );
-    } else if (dragOperation.type === "move") {
-      setStatus("Selected mask moved.");
-    } else if (dragOperation.type === "resize") {
-      setStatus("Selected mask resized.");
     }
 
     endDrag();
@@ -371,7 +361,6 @@ function App() {
     pushHistory();
     setRegions((items) => [...items, region]);
     setSelectedRegionId(region.id);
-    setStatus(`${mode} ${getRegionLabel(region, [...regions, region])} created.`);
   }
 
   function undo(): void {
@@ -383,7 +372,6 @@ function App() {
     setRegions(previous);
     setSelectedRegionId((id) => (id && previous.some((region) => region.id === id) ? id : null));
     setHistory((items) => items.slice(0, -1));
-    setStatus("Mask regions restored.");
   }
 
   function clearActiveMask(): void {
@@ -393,7 +381,6 @@ function App() {
       const selected = regions.find((region) => region.id === id);
       return selected?.mode === maskMode ? null : id;
     });
-    setStatus(`${maskMode} mask cleared.`);
   }
 
   function deleteSelected(): void {
@@ -404,7 +391,6 @@ function App() {
     pushHistory();
     setRegions((items) => items.filter((region) => region.id !== selectedRegion.id));
     setSelectedRegionId(null);
-    setStatus(`${selectedLabel ?? "Selected mask"} deleted.`);
   }
 
   function downloadMask(mode: MaskMode): void {
@@ -556,18 +542,8 @@ function App() {
 
         <section className="h-screen min-w-0 overflow-hidden px-4 py-4 lg:px-6">
           <div className="flex h-full min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-              <p className="text-sm text-slate-500">{status}</p>
-              <p className="rounded bg-slate-100 px-2 py-1 text-xs text-slate-600">
-                draw mode: {maskMode}
-              </p>
-            </div>
-            {error || processed?.error ? (
-              <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {error ?? processed?.error}
-              </p>
-            ) : null}
-            <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)_minmax(0,0.72fr)]">
+            <Toast message={error ?? processed?.error ?? null} />
+            <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)_minmax(0,0.9fr)]">
               <CanvasPanel
                 title="Before"
                 matrix={image}
@@ -651,6 +627,18 @@ function isEditableTarget(target: EventTarget | null): boolean {
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement ||
     (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
+function Toast({ message }: { message: string | null }) {
+  if (!message) {
+    return null;
+  }
+
+  return (
+    <div className="pointer-events-none fixed top-4 right-4 z-50 max-w-md rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-lg">
+      {message}
+    </div>
   );
 }
 
