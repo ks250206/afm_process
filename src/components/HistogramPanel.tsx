@@ -270,7 +270,6 @@ function SingleHistogramChart({
     }
 
     drawHistogramCanvas(canvas, {
-      title,
       countKey,
       cumulativeKey,
       barColor,
@@ -285,9 +284,6 @@ function SingleHistogramChart({
       scaleX,
       scaleCountY,
       scalePercentY,
-      xTicks,
-      countTicks,
-      percentTicks,
     });
   }, [
     barColor,
@@ -311,7 +307,7 @@ function SingleHistogramChart({
   ]);
 
   return (
-    <div className="min-h-0 rounded border border-slate-200 bg-slate-950 p-2">
+    <div className="relative min-h-0 rounded border border-slate-200 bg-slate-950 p-2">
       <canvas
         ref={canvasRef}
         className="block h-full w-full"
@@ -319,15 +315,30 @@ function SingleHistogramChart({
         height={height}
         aria-label={`${title} histogram`}
       />
+      <HistogramSvgOverlay
+        title={title}
+        width={width}
+        height={height}
+        pad={pad}
+        plotHeight={plotHeight}
+        xTicks={xTicks}
+        countTicks={countTicks}
+        percentTicks={percentTicks}
+        scaleX={scaleX}
+        scaleCountY={scaleCountY}
+        scalePercentY={scalePercentY}
+      />
     </div>
   );
 }
 
-type DrawHistogramOptions = SingleHistogramChartProps;
+type DrawHistogramOptions = Omit<
+  SingleHistogramChartProps,
+  "title" | "xTicks" | "countTicks" | "percentTicks"
+>;
 
 function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOptions): void {
   const {
-    title,
     countKey,
     cumulativeKey,
     barColor,
@@ -342,13 +353,12 @@ function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOp
     scaleX,
     scaleCountY,
     scalePercentY,
-    xTicks,
-    countTicks,
-    percentTicks,
   } = options;
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = clamp(window.devicePixelRatio || 1, 2, 4);
   canvas.width = Math.floor(width * ratio);
   canvas.height = Math.floor(height * ratio);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
   const context = canvas.getContext("2d");
   if (!context) {
     return;
@@ -359,84 +369,11 @@ function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOp
   context.fillStyle = "#020617";
   context.fillRect(0, 0, width, height);
 
-  drawTitle(context, title, pad.left);
-  drawCountTicks(context, countTicks, scaleCountY, width, pad);
-  drawXTicks(context, xTicks, scaleX, width, height, pad, plotHeight);
-  drawPercentTicks(context, percentTicks, scalePercentY, width, pad);
-
   if (showCount) {
     drawBars(context, histogram.series, countKey, barColor, scaleX, scaleCountY, pad, plotHeight);
   }
   if (showCumulative) {
     drawCumulativeLine(context, histogram.series, cumulativeKey, lineColor, scaleX, scalePercentY);
-  }
-
-  drawAxes(context, width, pad, plotHeight);
-  drawAxisLabels(context, width, height, pad, plotHeight);
-}
-
-function drawTitle(context: CanvasRenderingContext2D, title: string, x: number): void {
-  context.fillStyle = "#e2e8f0";
-  context.font = "700 9px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "left";
-  context.textBaseline = "alphabetic";
-  context.fillText(title, x, 12);
-}
-
-function drawCountTicks(
-  context: CanvasRenderingContext2D,
-  ticks: number[],
-  scaleCountY: (value: number) => number,
-  width: number,
-  pad: { top: number; right: number; bottom: number; left: number },
-): void {
-  context.font = "8px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "right";
-  context.textBaseline = "middle";
-  for (const tick of ticks) {
-    const y = scaleCountY(tick);
-    drawDashedLine(context, pad.left, y, width - pad.right, y, "#334155");
-    drawLine(context, pad.left - 3, y, pad.left, y, "#e2e8f0");
-    context.fillStyle = "#e2e8f0";
-    context.fillText(formatTickValue(tick), pad.left - 6, y + 1);
-  }
-}
-
-function drawXTicks(
-  context: CanvasRenderingContext2D,
-  ticks: number[],
-  scaleX: (value: number) => number,
-  width: number,
-  height: number,
-  pad: { top: number; right: number; bottom: number; left: number },
-  plotHeight: number,
-): void {
-  context.font = "7px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "alphabetic";
-  for (const tick of ticks) {
-    const x = clamp(scaleX(tick), pad.left, width - pad.right);
-    drawLine(context, x, pad.top + plotHeight, x, pad.top + plotHeight + 3, "#e2e8f0");
-    context.fillStyle = "#e2e8f0";
-    context.fillText(formatAxisValue(tick), x, height - 9);
-  }
-}
-
-function drawPercentTicks(
-  context: CanvasRenderingContext2D,
-  ticks: number[],
-  scalePercentY: (value: number) => number,
-  width: number,
-  pad: { top: number; right: number; bottom: number; left: number },
-): void {
-  context.font = "8px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "left";
-  context.textBaseline = "middle";
-  for (const tick of ticks) {
-    const y = scalePercentY(tick);
-    drawLine(context, width - pad.right, y, width - pad.right + 3, y, "#e2e8f0");
-    context.fillStyle = "#e2e8f0";
-    context.fillText(formatTickValue(tick), width - pad.right + 6, y + 1);
   }
 }
 
@@ -484,90 +421,121 @@ function drawCumulativeLine(
   context.stroke();
 }
 
-function drawAxes(
-  context: CanvasRenderingContext2D,
-  width: number,
-  pad: { top: number; right: number; bottom: number; left: number },
-  plotHeight: number,
-): void {
-  drawLine(
-    context,
-    pad.left,
-    pad.top + plotHeight,
-    width - pad.right,
-    pad.top + plotHeight,
-    "#e2e8f0",
+type HistogramSvgOverlayProps = {
+  title: string;
+  width: number;
+  height: number;
+  pad: { top: number; right: number; bottom: number; left: number };
+  plotHeight: number;
+  xTicks: number[];
+  countTicks: number[];
+  percentTicks: number[];
+  scaleX: (value: number) => number;
+  scaleCountY: (value: number) => number;
+  scalePercentY: (value: number) => number;
+};
+
+function HistogramSvgOverlay({
+  title,
+  width,
+  height,
+  pad,
+  plotHeight,
+  xTicks,
+  countTicks,
+  percentTicks,
+  scaleX,
+  scaleCountY,
+  scalePercentY,
+}: HistogramSvgOverlayProps) {
+  const plotBottom = pad.top + plotHeight;
+  const plotRight = width - pad.right;
+  const plotCenterY = pad.top + plotHeight / 2;
+
+  return (
+    <svg
+      className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+      viewBox={`0 0 ${width} ${height}`}
+      aria-hidden="true"
+    >
+      <text x={pad.left} y={12} fill="#e2e8f0" fontSize={9} fontWeight={700}>
+        {title}
+      </text>
+      {countTicks.map((tick) => {
+        const y = scaleCountY(tick);
+        return (
+          <g key={`count-${tick}`}>
+            <line
+              x1={pad.left}
+              y1={y}
+              x2={plotRight}
+              y2={y}
+              stroke="#334155"
+              strokeDasharray="3 3"
+            />
+            <line x1={pad.left - 3} y1={y} x2={pad.left} y2={y} stroke="#e2e8f0" />
+            <text x={pad.left - 6} y={y + 3} fill="#e2e8f0" fontSize={8} textAnchor="end">
+              {formatTickValue(tick)}
+            </text>
+          </g>
+        );
+      })}
+      {xTicks.map((tick) => {
+        const x = clamp(scaleX(tick), pad.left, plotRight);
+        return (
+          <g key={`x-${tick}`}>
+            <line x1={x} y1={plotBottom} x2={x} y2={plotBottom + 3} stroke="#e2e8f0" />
+            <text x={x} y={height - 9} fill="#e2e8f0" fontSize={7} textAnchor="middle">
+              {formatAxisValue(tick)}
+            </text>
+          </g>
+        );
+      })}
+      {percentTicks.map((tick) => {
+        const y = scalePercentY(tick);
+        return (
+          <g key={`percent-${tick}`}>
+            <line x1={plotRight} y1={y} x2={plotRight + 3} y2={y} stroke="#e2e8f0" />
+            <text x={plotRight + 6} y={y + 3} fill="#e2e8f0" fontSize={8}>
+              {formatTickValue(tick)}
+            </text>
+          </g>
+        );
+      })}
+      <line x1={pad.left} y1={plotBottom} x2={plotRight} y2={plotBottom} stroke="#e2e8f0" />
+      <line x1={pad.left} y1={pad.top} x2={pad.left} y2={plotBottom} stroke="#e2e8f0" />
+      <line x1={plotRight} y1={pad.top} x2={plotRight} y2={plotBottom} stroke="#e2e8f0" />
+      <text
+        x={pad.left + plotLabelOffset(width, pad)}
+        y={height - 1}
+        fill="#e2e8f0"
+        fontSize={8}
+        textAnchor="middle"
+      >
+        Ω
+      </text>
+      <text
+        x={12}
+        y={plotCenterY}
+        fill="#e2e8f0"
+        fontSize={8}
+        textAnchor="middle"
+        transform={`rotate(-90 12 ${plotCenterY})`}
+      >
+        count
+      </text>
+      <text
+        x={width - 10}
+        y={plotCenterY}
+        fill="#e2e8f0"
+        fontSize={8}
+        textAnchor="middle"
+        transform={`rotate(90 ${width - 10} ${plotCenterY})`}
+      >
+        %
+      </text>
+    </svg>
   );
-  drawLine(context, pad.left, pad.top, pad.left, pad.top + plotHeight, "#e2e8f0");
-  drawLine(context, width - pad.right, pad.top, width - pad.right, pad.top + plotHeight, "#e2e8f0");
-}
-
-function drawAxisLabels(
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  pad: { top: number; right: number; bottom: number; left: number },
-  plotHeight: number,
-): void {
-  context.fillStyle = "#e2e8f0";
-  context.font = "8px ui-sans-serif, system-ui, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "alphabetic";
-  context.fillText("Ω", pad.left + plotLabelOffset(width, pad), height - 1);
-
-  drawRotatedText(context, "count", 12, pad.top + plotHeight / 2, -Math.PI / 2);
-  drawRotatedText(context, "%", width - 10, pad.top + plotHeight / 2, Math.PI / 2);
-}
-
-function drawRotatedText(
-  context: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  angle: number,
-): void {
-  context.save();
-  context.translate(x, y);
-  context.rotate(angle);
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(text, 0, 0);
-  context.restore();
-}
-
-function drawLine(
-  context: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-): void {
-  context.beginPath();
-  context.setLineDash([]);
-  context.strokeStyle = color;
-  context.lineWidth = 1;
-  context.moveTo(x0, y0);
-  context.lineTo(x1, y1);
-  context.stroke();
-}
-
-function drawDashedLine(
-  context: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-): void {
-  context.beginPath();
-  context.setLineDash([3, 3]);
-  context.strokeStyle = color;
-  context.lineWidth = 1;
-  context.moveTo(x0, y0);
-  context.lineTo(x1, y1);
-  context.stroke();
-  context.setLineDash([]);
 }
 
 function clamp(value: number, min: number, max: number): number {

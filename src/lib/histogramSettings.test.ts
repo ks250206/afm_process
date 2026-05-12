@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MIN_LINEAR_HISTOGRAM_BIN_WIDTH, normalizeHistogramBinWidth } from "./histogramSettings";
+import { normalizeHistogramBinWidth } from "./histogramSettings";
 
 describe("histogram settings", () => {
-  it("floors linear bin width to avoid excessive bin counts", () => {
-    expect(normalizeHistogramBinWidth(1, false)).toBe(MIN_LINEAR_HISTOGRAM_BIN_WIDTH);
+  it("allows small positive linear bin widths", () => {
+    expect(normalizeHistogramBinWidth(1, false)).toBe(1);
+    expect(normalizeHistogramBinWidth(0, false)).toBeNull();
   });
 
   it("keeps valid log-scale bin input above one", () => {

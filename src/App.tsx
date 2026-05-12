@@ -6,7 +6,7 @@ import { useHistogramWorker } from "./hooks/useHistogramWorker";
 import { createHitachiCsvBlob, decodeAfmCsvDocument, type AfmCsvDocument } from "./lib/afmCsv";
 import { downloadBlob, downloadText } from "./lib/download";
 import { getErrorMessage } from "./lib/errors";
-import { MIN_LINEAR_HISTOGRAM_BIN_WIDTH } from "./lib/histogramSettings";
+import { DEFAULT_HISTOGRAM_BIN_WIDTH } from "./lib/histogramSettings";
 import {
   getRegionLabel,
   hitRegion,
@@ -39,7 +39,7 @@ function App() {
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
   const [dragOperation, setDragOperation] = useState<DragOperation | null>(null);
   const [dragPreview, setDragPreview] = useState<Rect | null>(null);
-  const [histogramBinWidth, setHistogramBinWidth] = useState(MIN_LINEAR_HISTOGRAM_BIN_WIDTH);
+  const [histogramBinWidth, setHistogramBinWidth] = useState(DEFAULT_HISTOGRAM_BIN_WIDTH);
   const [showHistogramCount, setShowHistogramCount] = useState(true);
   const [showHistogramCumulative, setShowHistogramCumulative] = useState(true);
   const [histogramLogX, setHistogramLogX] = useState(false);
@@ -365,9 +365,6 @@ function App() {
 
   function handleHistogramLogXChange(nextLogX: boolean): void {
     setHistogramLogX(nextLogX);
-    if (!nextLogX) {
-      setHistogramBinWidth((value) => Math.max(value, MIN_LINEAR_HISTOGRAM_BIN_WIDTH));
-    }
   }
 
   function pushHistory(): void {

@@ -1,4 +1,4 @@
-export const MIN_LINEAR_HISTOGRAM_BIN_WIDTH = 1e7;
+export const DEFAULT_HISTOGRAM_BIN_WIDTH = 1e7;
 
 export function normalizeHistogramBinWidth(value: number, logX: boolean): number | null {
   if (!Number.isFinite(value)) {
@@ -9,5 +9,5 @@ export function normalizeHistogramBinWidth(value: number, logX: boolean): number
     return value > 1 ? value : null;
   }
 
-  return Math.max(value, MIN_LINEAR_HISTOGRAM_BIN_WIDTH);
+  return value > 0 ? value : null;
 }
