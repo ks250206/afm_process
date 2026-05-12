@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   createTicks,
   createXAxisTicks,
@@ -391,7 +391,7 @@ function SingleHistogramChart({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width, height });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return;
@@ -403,16 +403,21 @@ function SingleHistogramChart({
         return;
       }
       setSize({
-        width: Math.max(rect.width, width),
-        height: Math.max(rect.height, height),
+        width: Math.max(rect.width, 1),
+        height: Math.max(rect.height, 1),
       });
     }
 
     updateSize();
     const observer = new ResizeObserver(updateSize);
     observer.observe(container);
-    return () => observer.disconnect();
-  }, [height, width]);
+    window.addEventListener("resize", updateSize);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateSize);
+    };
+  }, []);
 
   const geometry = createChartGeometry(countMax, logX, xRange, size.width, size.height, pad);
 
@@ -441,10 +446,7 @@ function SingleHistogramChart({
       });
 
     draw();
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
-
-    return () => observer.disconnect();
+    return undefined;
   }, [
     barColor,
     countKey,
@@ -463,7 +465,7 @@ function SingleHistogramChart({
   ]);
 
   return (
-    <div className="relative min-h-0 rounded border border-slate-200 bg-slate-950 p-2">
+    <div className="relative min-h-0 overflow-hidden rounded border border-slate-200 bg-slate-950 p-2">
       <div ref={containerRef} className="relative h-full w-full">
         <canvas
           ref={canvasRef}
