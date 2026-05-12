@@ -9,6 +9,7 @@ type SidebarProps = {
   hasSelectedRegion: boolean;
   hasProcessedImage: boolean;
   hasCsvDocument: boolean;
+  hasHistogram: boolean;
   historyLength: number;
   correctionCount: number;
   refCount: number;
@@ -23,6 +24,9 @@ type SidebarProps = {
   onDownloadMask: (mode: MaskMode) => void;
   onDownloadPng: () => void;
   onDownloadHitachiCsv: () => void;
+  onDownloadHistogramCsv: () => void;
+  onDownloadHistogramPngs: () => void;
+  onDownloadReportHtml: () => void;
 };
 
 export function Sidebar({
@@ -33,6 +37,7 @@ export function Sidebar({
   hasSelectedRegion,
   hasProcessedImage,
   hasCsvDocument,
+  hasHistogram,
   historyLength,
   correctionCount,
   refCount,
@@ -47,6 +52,9 @@ export function Sidebar({
   onDownloadMask,
   onDownloadPng,
   onDownloadHitachiCsv,
+  onDownloadHistogramCsv,
+  onDownloadHistogramPngs,
+  onDownloadReportHtml,
 }: SidebarProps) {
   return (
     <aside className="flex h-screen flex-col gap-4 overflow-auto border-r border-slate-200 bg-white px-4 py-4">
@@ -155,6 +163,30 @@ export function Sidebar({
           disabled={!hasProcessedImage || !hasCsvDocument}
         >
           Download Hitachi CSV
+        </button>
+        <button
+          className="buttonLike"
+          type="button"
+          onClick={onDownloadHistogramCsv}
+          disabled={!hasHistogram}
+        >
+          Download histogram CSV
+        </button>
+        <button
+          className="buttonLike"
+          type="button"
+          onClick={onDownloadHistogramPngs}
+          disabled={!hasHistogram}
+        >
+          Download histogram PNGs
+        </button>
+        <button
+          className="buttonLike"
+          type="button"
+          onClick={onDownloadReportHtml}
+          disabled={!hasImage}
+        >
+          Download report HTML
         </button>
       </section>
 

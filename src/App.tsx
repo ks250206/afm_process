@@ -12,6 +12,11 @@ import {
   DEFAULT_HISTOGRAM_POINTS_PER_DECADE,
 } from "./lib/histogramSettings";
 import {
+  createHistogramCsvBlob,
+  createHistogramPngBlob,
+  type HistogramExportOptions,
+} from "./lib/histogramExport";
+import {
   getRegionLabel,
   hitRegion,
   hitResizeHandle,
@@ -30,11 +35,15 @@ import {
   serializeMask,
 } from "./lib/masks";
 import { getStats, processImage } from "./lib/processing";
+import { createReportHtml, formatRange, formatScale, type ReportImage } from "./lib/reportExport";
 import type { DragOperation, MaskMode, MaskRegion, Matrix, Point, Rect } from "./lib/types";
 
 function App() {
   const beforeCanvasRef = useRef<HTMLCanvasElement>(null);
   const afterCanvasRef = useRef<HTMLCanvasElement>(null);
+  const filterCanvasRef = useRef<HTMLCanvasElement>(null);
+  const refMaskCanvasRef = useRef<HTMLCanvasElement>(null);
+  const correctionMaskCanvasRef = useRef<HTMLCanvasElement>(null);
   const [image, setImage] = useState<Matrix | null>(null);
   const [csvDocument, setCsvDocument] = useState<AfmCsvDocument | null>(null);
   const [regions, setRegions] = useState<MaskRegion[]>([]);
@@ -50,6 +59,7 @@ function App() {
   const [showHistogramCount, setShowHistogramCount] = useState(true);
   const [showHistogramCumulative, setShowHistogramCumulative] = useState(true);
   const [histogramLogX, setHistogramLogX] = useState(false);
+  const [histogramLogCountY, setHistogramLogCountY] = useState(false);
   const [beforeColorRange, setBeforeColorRange] = useState<ColorRange | null>(null);
   const [afterColorRange, setAfterColorRange] = useState<ColorRange | null>(null);
   const [filterColorRange, setFilterColorRange] = useState<ColorRange | null>(null);
@@ -424,6 +434,107 @@ function App() {
     downloadBlob("afm_after_hitachi.csv", createHitachiCsvBlob(csvDocument, processed.after));
   }
 
+  function getHistogramExportOptions(): HistogramExportOptions {
+    return {
+      showCount: showHistogramCount,
+      showCumulative: showHistogramCumulative,
+      logX: histogramLogX,
+      logCountY: histogramLogCountY,
+      xRange: histogramXRange,
+    };
+  }
+
+  function downloadHistogramCsv(): void {
+    if (!histogram.histogram) {
+      return;
+    }
+    downloadBlob("afm_histogram.csv", createHistogramCsvBlob(histogram.histogram));
+  }
+
+  async function downloadHistogramPngs(): Promise<void> {
+    if (!histogram.histogram) {
+      return;
+    }
+
+    try {
+      const options = getHistogramExportOptions();
+      const [beforeBlob, afterBlob] = await Promise.all([
+        createHistogramPngBlob(histogram.histogram, "before", options),
+        createHistogramPngBlob(histogram.histogram, "after", options),
+      ]);
+      downloadBlob("afm_histogram_before.png", beforeBlob);
+      downloadBlob("afm_histogram_after.png", afterBlob);
+    } catch (histogramError) {
+      setError(getErrorMessage(histogramError));
+    }
+  }
+
+  async function downloadReportHtml(): Promise<void> {
+    try {
+      const histogramImages = await createHistogramReportImages();
+      const html = createReportHtml({
+        title: "afmProcess Report",
+        generatedAt: new Date().toISOString(),
+        metrics: [
+          { label: "Shape", value: stats ? `${stats.rows} x ${stats.cols}` : "-" },
+          { label: "Input min", value: stats ? stats.min.toExponential(3) : "-" },
+          { label: "Input max", value: stats ? stats.max.toExponential(3) : "-" },
+          { label: "Reference px", value: refCount },
+          { label: "Correction px", value: correctionCount },
+          { label: "Reference masks", value: refRegions.length },
+          { label: "Correction masks", value: correctionRegions.length },
+        ],
+        settings: [
+          { label: "Before range", value: formatRange(beforeColorRange) },
+          { label: "Before scale", value: formatScale(beforeColorScale) },
+          { label: "After range", value: formatRange(afterColorRange) },
+          { label: "After scale", value: formatScale(afterColorScale) },
+          { label: "Filter range", value: formatRange(filterColorRange) },
+          { label: "Filter scale", value: formatScale(filterColorScale) },
+          { label: "Histogram x range", value: formatRange(histogramXRange) },
+          { label: "Histogram x scale", value: histogramLogX ? "log" : "linear" },
+          { label: "Histogram count y scale", value: histogramLogCountY ? "log" : "linear" },
+          {
+            label: "Histogram binning",
+            value: histogramLogX
+              ? `${histogramPointsPerDecade} points / decade`
+              : histogramBinWidth.toExponential(2),
+          },
+        ],
+        images: [
+          { title: "Before", dataUrl: canvasToDataUrl(beforeCanvasRef.current) },
+          { title: "After", dataUrl: canvasToDataUrl(afterCanvasRef.current) },
+          { title: "Filter", dataUrl: canvasToDataUrl(filterCanvasRef.current) },
+          { title: "Reference mask", dataUrl: canvasToDataUrl(refMaskCanvasRef.current) },
+          { title: "Correction mask", dataUrl: canvasToDataUrl(correctionMaskCanvasRef.current) },
+          ...histogramImages,
+        ],
+      });
+      downloadText("afm_report.html", html, "text/html;charset=utf-8");
+    } catch (reportError) {
+      setError(getErrorMessage(reportError));
+    }
+  }
+
+  async function createHistogramReportImages(): Promise<ReportImage[]> {
+    if (!histogram.histogram) {
+      return [
+        { title: "Histogram Before", dataUrl: null },
+        { title: "Histogram After", dataUrl: null },
+      ];
+    }
+
+    const options = getHistogramExportOptions();
+    const [beforeBlob, afterBlob] = await Promise.all([
+      createHistogramPngBlob(histogram.histogram, "before", options),
+      createHistogramPngBlob(histogram.histogram, "after", options),
+    ]);
+    return [
+      { title: "Histogram Before", dataUrl: await blobToDataUrl(beforeBlob) },
+      { title: "Histogram After", dataUrl: await blobToDataUrl(afterBlob) },
+    ];
+  }
+
   function handleHistogramLogXChange(nextLogX: boolean): void {
     setHistogramLogX(nextLogX);
   }
@@ -524,6 +635,7 @@ function App() {
           hasSelectedRegion={Boolean(selectedRegion)}
           hasProcessedImage={Boolean(processed?.after)}
           hasCsvDocument={Boolean(csvDocument)}
+          hasHistogram={Boolean(histogram.histogram)}
           historyLength={history.length}
           correctionCount={correctionCount}
           refCount={refCount}
@@ -538,6 +650,9 @@ function App() {
           onDownloadMask={downloadMask}
           onDownloadPng={downloadPng}
           onDownloadHitachiCsv={downloadHitachiCsv}
+          onDownloadHistogramCsv={downloadHistogramCsv}
+          onDownloadHistogramPngs={downloadHistogramPngs}
+          onDownloadReportHtml={downloadReportHtml}
         />
 
         <section className="h-screen min-w-0 overflow-hidden px-4 py-4 lg:px-6">
@@ -580,6 +695,7 @@ function App() {
                   title="Filter"
                   matrix={processed?.filter ?? null}
                   palette="hot"
+                  canvasRef={filterCanvasRef}
                   colorRange={filterColorRange}
                   colorScale={filterColorScale}
                   onColorRangeChange={updateFilterColorRange}
@@ -589,14 +705,18 @@ function App() {
               </div>
               <div className="grid min-h-0 gap-3 lg:grid-cols-4">
                 <CanvasPanel
-                  title="Correction mask"
-                  matrix={correctionMask ? maskToMatrix(correctionMask) : null}
-                  palette="gray"
-                />
-                <CanvasPanel
                   title="Reference mask"
                   matrix={refMask ? maskToMatrix(refMask) : null}
                   palette="gray"
+                  canvasRef={refMaskCanvasRef}
+                  imageOutline
+                />
+                <CanvasPanel
+                  title="Correction mask"
+                  matrix={correctionMask ? maskToMatrix(correctionMask) : null}
+                  palette="gray"
+                  canvasRef={correctionMaskCanvasRef}
+                  imageOutline
                 />
                 <div className="min-h-0 lg:col-span-2">
                   <HistogramPanel
@@ -613,6 +733,8 @@ function App() {
                     onShowCumulativeChange={setShowHistogramCumulative}
                     logX={histogramLogX}
                     onLogXChange={handleHistogramLogXChange}
+                    logCountY={histogramLogCountY}
+                    onLogCountYChange={setHistogramLogCountY}
                     xRange={histogramXRange}
                     onXRangeChange={updateHistogramXRange}
                     onAutoXRange={autoHistogramXRange}
@@ -646,6 +768,28 @@ function Toast({ message }: { message: string | null }) {
       {message}
     </div>
   );
+}
+
+function canvasToDataUrl(canvas: HTMLCanvasElement | null): string | null {
+  if (!canvas) {
+    return null;
+  }
+  return canvas.toDataURL("image/png");
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Blob data URL conversion failed."));
+      }
+    });
+    reader.addEventListener("error", () => reject(reader.error ?? new Error("Blob read failed.")));
+    reader.readAsDataURL(blob);
+  });
 }
 
 export default App;

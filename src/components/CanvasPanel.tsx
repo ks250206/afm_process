@@ -11,6 +11,7 @@ import { drawMatrix, type ColorRange, type ColorScale, type Palette } from "../l
 import { getHandlePoints, getMaskColors, getRegionLabel } from "../lib/maskGeometry";
 import { normalizeRect } from "../lib/masks";
 import type { MaskMode, MaskRegion, Matrix, Rect } from "../lib/types";
+import { NumericTextInput } from "./NumericTextInput";
 
 type CanvasPanelProps = {
   title: string;
@@ -22,6 +23,7 @@ type CanvasPanelProps = {
   dragPreview?: Rect | null;
   canvasRef?: RefObject<HTMLCanvasElement | null>;
   editable?: boolean;
+  imageOutline?: boolean;
   colorRange?: ColorRange | null;
   colorScale?: ColorScale;
   onColorRangeChange?: (range: ColorRange) => void;
@@ -43,6 +45,7 @@ export function CanvasPanel({
   dragPreview,
   canvasRef,
   editable = false,
+  imageOutline = false,
   colorRange,
   colorScale = "linear",
   onColorRangeChange,
@@ -89,8 +92,10 @@ export function CanvasPanel({
       const availableHeight =
         rect.height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
       const ratio = matrixCols / matrixRows;
-      const width = Math.min(availableWidth, availableHeight * ratio);
-      const height = width / ratio;
+      const fittedWidth = Math.min(availableWidth, availableHeight * ratio);
+      const fittedHeight = fittedWidth / ratio;
+      const width = Math.floor(fittedWidth);
+      const height = Math.floor(fittedHeight);
       setDisplaySize({
         height: Math.max(height, 1),
         width: Math.max(width, 1),
@@ -127,11 +132,11 @@ export function CanvasPanel({
       ) : null}
       <div
         ref={viewportRef}
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-950 p-2"
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-900 p-2"
       >
         {matrix ? (
           <div
-            className="relative"
+            className={`relative ${imageOutline ? "ring-1 ring-white" : ""}`}
             style={{
               height: displaySize.height,
               width: displaySize.width,
@@ -200,43 +205,31 @@ function ColorControls({
       <label className="text-slate-500" htmlFor={`${id}-min`}>
         Min
       </label>
-      <input
+      <NumericTextInput
         id={`${id}-min`}
         className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
-        type="text"
         inputMode="decimal"
         value={minInput}
-        onChange={(event) => setMinInput(event.target.value)}
-        onBlur={commitRange}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.currentTarget.blur();
-          } else if (event.key === "Escape") {
-            setMinInput(formatRangeInput(range.min));
-            setMaxInput(formatRangeInput(range.max));
-            event.currentTarget.blur();
-          }
+        onChange={setMinInput}
+        onCommit={commitRange}
+        onCancel={() => {
+          setMinInput(formatRangeInput(range.min));
+          setMaxInput(formatRangeInput(range.max));
         }}
       />
       <label className="text-slate-500" htmlFor={`${id}-max`}>
         Max
       </label>
-      <input
+      <NumericTextInput
         id={`${id}-max`}
         className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
-        type="text"
         inputMode="decimal"
         value={maxInput}
-        onChange={(event) => setMaxInput(event.target.value)}
-        onBlur={commitRange}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.currentTarget.blur();
-          } else if (event.key === "Escape") {
-            setMinInput(formatRangeInput(range.min));
-            setMaxInput(formatRangeInput(range.max));
-            event.currentTarget.blur();
-          }
+        onChange={setMaxInput}
+        onCommit={commitRange}
+        onCancel={() => {
+          setMinInput(formatRangeInput(range.min));
+          setMaxInput(formatRangeInput(range.max));
         }}
       />
       <label className="flex items-center gap-1 text-slate-600">
