@@ -90,7 +90,7 @@ export function HistogramPanel({
   const binLabel = logX ? "Points / decade" : "Bin width";
 
   return (
-    <article className="flex min-h-0 min-w-0 flex-col rounded border border-slate-200 bg-white p-3">
+    <article className="flex h-full min-h-0 min-w-0 flex-col rounded border border-slate-200 bg-white p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-900">Histogram</h3>
         <span className="text-xs text-slate-500">before / after</span>
@@ -114,7 +114,7 @@ export function HistogramPanel({
         ) : null}
       </div>
       {histogramError ? <p className="mt-2 text-xs text-red-600">{histogramError}</p> : null}
-      <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
         {histogram && xRange ? (
           <HistogramRangeControls
             range={xRange}
@@ -122,30 +122,33 @@ export function HistogramPanel({
             onAuto={onAutoXRange}
           />
         ) : null}
-        <label className="text-slate-600" htmlFor="histogram-bin-setting">
-          {binLabel}
+        <label
+          className="flex min-w-[12rem] flex-1 items-center gap-1.5 text-slate-600"
+          htmlFor="histogram-bin-setting"
+        >
+          <span className="shrink-0">{binLabel}</span>
+          <input
+            id="histogram-bin-setting"
+            className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1 text-right tabular-nums"
+            type="text"
+            inputMode={logX ? "numeric" : "decimal"}
+            spellCheck={false}
+            value={binInput}
+            onChange={(event) => setBinInput(event.target.value)}
+            onFocus={() => setIsEditingBin(true)}
+            onBlur={commitBinInput}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              } else if (event.key === "Escape") {
+                setIsEditingBin(false);
+                setBinInput(formatHistogramBinInput(logX, binWidth, pointsPerDecade));
+                event.currentTarget.blur();
+              }
+            }}
+          />
         </label>
-        <input
-          id="histogram-bin-setting"
-          className="rounded border border-slate-200 px-2 py-1 text-right tabular-nums"
-          type="text"
-          inputMode={logX ? "numeric" : "decimal"}
-          spellCheck={false}
-          value={binInput}
-          onChange={(event) => setBinInput(event.target.value)}
-          onFocus={() => setIsEditingBin(true)}
-          onBlur={commitBinInput}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.currentTarget.blur();
-            } else if (event.key === "Escape") {
-              setIsEditingBin(false);
-              setBinInput(formatHistogramBinInput(logX, binWidth, pointsPerDecade));
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        <label className="col-span-2 flex items-center gap-2 text-slate-700">
+        <label className="flex items-center gap-1.5 text-slate-700">
           <input
             type="checkbox"
             checked={showCount}
@@ -153,7 +156,7 @@ export function HistogramPanel({
           />
           Count distribution
         </label>
-        <label className="col-span-2 flex items-center gap-2 text-slate-700">
+        <label className="flex items-center gap-1.5 text-slate-700">
           <input
             type="checkbox"
             checked={showCumulative}
@@ -161,7 +164,7 @@ export function HistogramPanel({
           />
           Cumulative distribution [%]
         </label>
-        <label className="col-span-2 flex items-center gap-2 text-slate-700">
+        <label className="flex items-center gap-1.5 text-slate-700">
           <input
             type="checkbox"
             checked={logX}
@@ -210,7 +213,7 @@ function HistogramChart({
   const percentTicks = [25, 50, 75, 100];
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-2 gap-2">
+    <div className="grid min-h-0 flex-1 grid-cols-2 gap-2">
       <SingleHistogramChart
         title="Before"
         countKey="before"
@@ -284,13 +287,13 @@ function HistogramRangeControls({
   }
 
   return (
-    <div className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5">
+    <div className="flex min-w-[22rem] flex-1 items-center gap-1.5">
       <label className="text-slate-500" htmlFor={`${id}-min`}>
         Min
       </label>
       <input
         id={`${id}-min`}
-        className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
+        className="min-w-0 flex-1 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
         type="text"
         inputMode="decimal"
         value={minInput}
@@ -311,7 +314,7 @@ function HistogramRangeControls({
       </label>
       <input
         id={`${id}-max`}
-        className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
+        className="min-w-0 flex-1 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
         type="text"
         inputMode="decimal"
         value={maxInput}

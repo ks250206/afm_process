@@ -543,76 +543,82 @@ function App() {
         <section className="h-screen min-w-0 overflow-hidden px-4 py-4 lg:px-6">
           <div className="flex h-full min-w-0 flex-col gap-3">
             <Toast message={error ?? processed?.error ?? null} />
-            <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)_minmax(0,0.9fr)]">
-              <CanvasPanel
-                title="Before"
-                matrix={image}
-                palette="inferno"
-                regions={regions}
-                activeMode={maskMode}
-                selectedRegionId={selectedRegionId}
-                dragPreview={dragPreview}
-                canvasRef={beforeCanvasRef}
-                editable
-                colorRange={beforeColorRange}
-                colorScale={beforeColorScale}
-                onColorRangeChange={updateBeforeColorRange}
-                onColorScaleChange={setBeforeColorScale}
-                onAutoColorRange={autoBeforeColorRange}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerLeave={endDrag}
-              />
-              <CanvasPanel
-                title="After"
-                matrix={processed?.after ?? null}
-                palette="inferno"
-                canvasRef={afterCanvasRef}
-                colorRange={afterColorRange}
-                colorScale={afterColorScale}
-                onColorRangeChange={updateAfterColorRange}
-                onColorScaleChange={setAfterColorScale}
-                onAutoColorRange={autoAfterColorRange}
-              />
-              <CanvasPanel
-                title="Filter"
-                matrix={processed?.filter ?? null}
-                palette="hot"
-                colorRange={filterColorRange}
-                colorScale={filterColorScale}
-                onColorRangeChange={updateFilterColorRange}
-                onColorScaleChange={setFilterColorScale}
-                onAutoColorRange={autoFilterColorRange}
-              />
-              <CanvasPanel
-                title="Correction mask"
-                matrix={correctionMask ? maskToMatrix(correctionMask) : null}
-                palette="gray"
-              />
-              <CanvasPanel
-                title="Reference mask"
-                matrix={refMask ? maskToMatrix(refMask) : null}
-                palette="gray"
-              />
-              <HistogramPanel
-                histogram={histogram.histogram}
-                isLoading={histogram.isLoading}
-                histogramError={histogram.error}
-                binWidth={histogramBinWidth}
-                onBinWidthChange={setHistogramBinWidth}
-                pointsPerDecade={histogramPointsPerDecade}
-                onPointsPerDecadeChange={setHistogramPointsPerDecade}
-                showCount={showHistogramCount}
-                onShowCountChange={setShowHistogramCount}
-                showCumulative={showHistogramCumulative}
-                onShowCumulativeChange={setShowHistogramCumulative}
-                logX={histogramLogX}
-                onLogXChange={handleHistogramLogXChange}
-                xRange={histogramXRange}
-                onXRangeChange={updateHistogramXRange}
-                onAutoXRange={autoHistogramXRange}
-              />
+            <div className="grid min-h-0 flex-1 gap-3 lg:grid-rows-[minmax(0,1fr)_minmax(0,0.9fr)]">
+              <div className="grid min-h-0 gap-3 lg:grid-cols-3">
+                <CanvasPanel
+                  title="Before"
+                  matrix={image}
+                  palette="inferno"
+                  regions={regions}
+                  activeMode={maskMode}
+                  selectedRegionId={selectedRegionId}
+                  dragPreview={dragPreview}
+                  canvasRef={beforeCanvasRef}
+                  editable
+                  colorRange={beforeColorRange}
+                  colorScale={beforeColorScale}
+                  onColorRangeChange={updateBeforeColorRange}
+                  onColorScaleChange={setBeforeColorScale}
+                  onAutoColorRange={autoBeforeColorRange}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerLeave={endDrag}
+                />
+                <CanvasPanel
+                  title="After"
+                  matrix={processed?.after ?? null}
+                  palette="inferno"
+                  canvasRef={afterCanvasRef}
+                  colorRange={afterColorRange}
+                  colorScale={afterColorScale}
+                  onColorRangeChange={updateAfterColorRange}
+                  onColorScaleChange={setAfterColorScale}
+                  onAutoColorRange={autoAfterColorRange}
+                />
+                <CanvasPanel
+                  title="Filter"
+                  matrix={processed?.filter ?? null}
+                  palette="hot"
+                  colorRange={filterColorRange}
+                  colorScale={filterColorScale}
+                  onColorRangeChange={updateFilterColorRange}
+                  onColorScaleChange={setFilterColorScale}
+                  onAutoColorRange={autoFilterColorRange}
+                />
+              </div>
+              <div className="grid min-h-0 gap-3 lg:grid-cols-4">
+                <CanvasPanel
+                  title="Correction mask"
+                  matrix={correctionMask ? maskToMatrix(correctionMask) : null}
+                  palette="gray"
+                />
+                <CanvasPanel
+                  title="Reference mask"
+                  matrix={refMask ? maskToMatrix(refMask) : null}
+                  palette="gray"
+                />
+                <div className="min-h-0 lg:col-span-2">
+                  <HistogramPanel
+                    histogram={histogram.histogram}
+                    isLoading={histogram.isLoading}
+                    histogramError={histogram.error}
+                    binWidth={histogramBinWidth}
+                    onBinWidthChange={setHistogramBinWidth}
+                    pointsPerDecade={histogramPointsPerDecade}
+                    onPointsPerDecadeChange={setHistogramPointsPerDecade}
+                    showCount={showHistogramCount}
+                    onShowCountChange={setShowHistogramCount}
+                    showCumulative={showHistogramCumulative}
+                    onShowCumulativeChange={setShowHistogramCumulative}
+                    logX={histogramLogX}
+                    onLogXChange={handleHistogramLogXChange}
+                    xRange={histogramXRange}
+                    onXRangeChange={updateHistogramXRange}
+                    onAutoXRange={autoHistogramXRange}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </section>

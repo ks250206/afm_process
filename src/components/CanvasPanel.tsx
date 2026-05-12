@@ -1,4 +1,12 @@
-import { type PointerEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { drawMatrix, type ColorRange, type ColorScale, type Palette } from "../lib/colorMap";
 import { getHandlePoints, getMaskColors, getRegionLabel } from "../lib/maskGeometry";
 import { normalizeRect } from "../lib/masks";
@@ -46,7 +54,9 @@ export function CanvasPanel({
   onPointerLeave,
 }: CanvasPanelProps) {
   const internalRef = useRef<HTMLCanvasElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const targetRef = canvasRef ?? internalRef;
+  const [displaySize, setDisplaySize] = useState({ height: 0, width: 0 });
 
   useEffect(() => {
     const canvas = targetRef.current;
@@ -60,6 +70,43 @@ export function CanvasPanel({
   const canEditColor = Boolean(
     matrix && colorRange && onColorRangeChange && onColorScaleChange && onAutoColorRange,
   );
+  const matrixRows = matrix?.length ?? 1;
+  const matrixCols = matrix?.[0]?.length ?? 1;
+
+  useLayoutEffect(() => {
+    const viewportElement = viewportRef.current;
+    if (!viewportElement || !matrix) {
+      setDisplaySize({ height: 0, width: 0 });
+      return;
+    }
+    const viewport = viewportElement;
+
+    function updateDisplaySize(): void {
+      const rect = viewport.getBoundingClientRect();
+      const style = window.getComputedStyle(viewport);
+      const availableWidth =
+        rect.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const availableHeight =
+        rect.height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
+      const ratio = matrixCols / matrixRows;
+      const width = Math.min(availableWidth, availableHeight * ratio);
+      const height = width / ratio;
+      setDisplaySize({
+        height: Math.max(height, 1),
+        width: Math.max(width, 1),
+      });
+    }
+
+    updateDisplaySize();
+    const observer = new ResizeObserver(updateDisplaySize);
+    observer.observe(viewport);
+    window.addEventListener("resize", updateDisplaySize);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateDisplaySize);
+    };
+  }, [matrix, matrixCols, matrixRows]);
 
   return (
     <article className="flex min-h-0 min-w-0 flex-col rounded border border-slate-200 bg-white p-3">
@@ -78,9 +125,18 @@ export function CanvasPanel({
           onAuto={onAutoColorRange ?? (() => undefined)}
         />
       ) : null}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-950 p-2">
+      <div
+        ref={viewportRef}
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-950 p-2"
+      >
         {matrix ? (
-          <div className="relative aspect-square h-full max-h-full max-w-full">
+          <div
+            className="relative"
+            style={{
+              height: displaySize.height,
+              width: displaySize.width,
+            }}
+          >
             <canvas
               ref={targetRef}
               className="block h-full w-full touch-none image-rendering-pixelated"
