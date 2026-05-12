@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  createLinePath,
   createTicks,
   formatAxisValue,
   formatTickValue,
   plotLabelOffset,
 } from "../lib/chartGeometry";
 import type { HistogramData, HistogramSeries } from "../lib/histogram";
+import { normalizeHistogramBinWidth } from "../lib/histogramSettings";
 
 type HistogramPanelProps = {
   histogram: HistogramData | null;
+  isLoading: boolean;
+  histogramError: string | null;
   binWidth: number;
   onBinWidthChange: (value: number) => void;
   showCount: boolean;
@@ -22,6 +24,8 @@ type HistogramPanelProps = {
 
 export function HistogramPanel({
   histogram,
+  isLoading,
+  histogramError,
   binWidth,
   onBinWidthChange,
   showCount,
@@ -31,18 +35,25 @@ export function HistogramPanel({
   logX,
   onLogXChange,
 }: HistogramPanelProps) {
-  const [binWidthInput, setBinWidthInput] = useState(() => binWidth.toExponential(2));
+  const [binWidthInput, setBinWidthInput] = useState(() => formatBinWidthInput(binWidth));
+  const [isEditingBinWidth, setIsEditingBinWidth] = useState(false);
 
   useEffect(() => {
-    setBinWidthInput(binWidth.toExponential(2));
-  }, [binWidth]);
+    if (!isEditingBinWidth) {
+      setBinWidthInput(formatBinWidthInput(binWidth));
+    }
+  }, [binWidth, isEditingBinWidth]);
 
   function commitBinWidth(): void {
     const next = Number(binWidthInput);
-    if (Number.isFinite(next) && (logX ? next > 1 : next > 0)) {
-      onBinWidthChange(next);
+    const normalized = normalizeHistogramBinWidth(next, logX);
+    setIsEditingBinWidth(false);
+
+    if (normalized !== null) {
+      onBinWidthChange(normalized);
+      setBinWidthInput(formatBinWidthInput(normalized));
     } else {
-      setBinWidthInput(binWidth.toExponential(2));
+      setBinWidthInput(formatBinWidthInput(binWidth));
     }
   }
 
@@ -52,12 +63,24 @@ export function HistogramPanel({
         <h3 className="text-sm font-semibold text-slate-900">Histogram</h3>
         <span className="text-xs text-slate-500">before / after</span>
       </div>
-      <HistogramChart
-        histogram={histogram}
-        showCount={showCount}
-        showCumulative={showCumulative}
-        logX={logX}
-      />
+      <div className="relative flex min-h-0 flex-1">
+        <HistogramChart
+          histogram={histogram}
+          showCount={showCount}
+          showCumulative={showCumulative}
+          logX={logX}
+          isLoading={isLoading}
+        />
+        {isLoading ? (
+          <div className="absolute inset-0 flex items-center justify-center rounded bg-slate-950/35">
+            <div className="flex items-center gap-2 rounded bg-white/90 px-3 py-2 text-xs font-medium text-slate-700 shadow">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-teal-600" />
+              Calculating...
+            </div>
+          </div>
+        ) : null}
+      </div>
+      {histogramError ? <p className="mt-2 text-xs text-red-600">{histogramError}</p> : null}
       <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs">
         <label className="text-slate-600" htmlFor="histogram-bin-width">
           Bin width
@@ -69,6 +92,7 @@ export function HistogramPanel({
           inputMode="decimal"
           value={binWidthInput}
           onChange={(event) => setBinWidthInput(event.target.value)}
+          onFocus={() => setIsEditingBinWidth(true)}
           onBlur={commitBinWidth}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -110,11 +134,13 @@ function HistogramChart({
   showCount,
   showCumulative,
   logX,
+  isLoading,
 }: {
   histogram: HistogramData | null;
   showCount: boolean;
   showCumulative: boolean;
   logX: boolean;
+  isLoading: boolean;
 }) {
   const width = 360;
   const height = 128;
@@ -125,7 +151,7 @@ function HistogramChart({
   if (!histogram || histogram.series.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center rounded border border-slate-200 bg-slate-950 text-sm text-slate-400">
-        No histogram data
+        {isLoading ? "Calculating..." : "No histogram data"}
       </div>
     );
   }
@@ -235,142 +261,317 @@ function SingleHistogramChart({
   countTicks,
   percentTicks,
 }: SingleHistogramChartProps) {
-  const path = createLinePath(
-    histogram.series,
-    (bin) => scaleX((bin.binStart + bin.binEnd) / 2),
-    (bin) => scalePercentY(getCumulativeValue(bin, cumulativeKey)),
-  );
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return;
+    }
+
+    drawHistogramCanvas(canvas, {
+      title,
+      countKey,
+      cumulativeKey,
+      barColor,
+      lineColor,
+      histogram,
+      showCount,
+      showCumulative,
+      width,
+      height,
+      pad,
+      plotHeight,
+      scaleX,
+      scaleCountY,
+      scalePercentY,
+      xTicks,
+      countTicks,
+      percentTicks,
+    });
+  }, [
+    barColor,
+    countKey,
+    countTicks,
+    cumulativeKey,
+    height,
+    histogram,
+    lineColor,
+    pad,
+    percentTicks,
+    plotHeight,
+    scaleCountY,
+    scalePercentY,
+    scaleX,
+    showCount,
+    showCumulative,
+    title,
+    width,
+    xTicks,
+  ]);
 
   return (
     <div className="min-h-0 rounded border border-slate-200 bg-slate-950 p-2">
-      <svg
-        className="h-full w-full"
-        viewBox={`0 0 ${width} ${height}`}
+      <canvas
+        ref={canvasRef}
+        className="block h-full w-full"
+        width={width}
+        height={height}
         aria-label={`${title} histogram`}
-      >
-        <rect x={0} y={0} width={width} height={height} fill="#020617" />
-        <text x={pad.left} y={12} fill="#e2e8f0" fontSize={9} fontWeight={700}>
-          {title}
-        </text>
-        {countTicks.map((tick) => {
-          const y = scaleCountY(tick);
-          return (
-            <g key={`count-${tick}`}>
-              <line
-                x1={pad.left}
-                y1={y}
-                x2={width - pad.right}
-                y2={y}
-                stroke="#334155"
-                strokeDasharray="3 3"
-              />
-              <line x1={pad.left - 3} y1={y} x2={pad.left} y2={y} stroke="#e2e8f0" />
-              <text x={pad.left - 6} y={y + 3} fill="#e2e8f0" fontSize={8} textAnchor="end">
-                {formatTickValue(tick)}
-              </text>
-            </g>
-          );
-        })}
-        {xTicks.map((tick) => {
-          const x = scaleX(tick);
-          return (
-            <g key={`x-${tick}`}>
-              <line
-                x1={x}
-                y1={pad.top + plotHeight}
-                x2={x}
-                y2={pad.top + plotHeight + 3}
-                stroke="#e2e8f0"
-              />
-              <text x={x} y={height - 9} fill="#e2e8f0" fontSize={7} textAnchor="middle">
-                {formatAxisValue(tick)}
-              </text>
-            </g>
-          );
-        })}
-        {percentTicks.map((tick) => {
-          const y = scalePercentY(tick);
-          return (
-            <g key={`percent-${tick}`}>
-              <line
-                x1={width - pad.right}
-                y1={y}
-                x2={width - pad.right + 3}
-                y2={y}
-                stroke="#e2e8f0"
-              />
-              <text x={width - pad.right + 6} y={y + 3} fill="#e2e8f0" fontSize={8}>
-                {formatTickValue(tick)}
-              </text>
-            </g>
-          );
-        })}
-        {showCount
-          ? histogram.series.map((bin) => {
-              const x0 = scaleX(bin.binStart);
-              const x1 = scaleX(bin.binEnd);
-              const barWidth = Math.max(1, x1 - x0);
-              const y = scaleCountY(getCountValue(bin, countKey));
-              return (
-                <rect
-                  key={`${title}-${bin.binStart}-${bin.binEnd}`}
-                  x={x0}
-                  y={y}
-                  width={barWidth}
-                  height={pad.top + plotHeight - y}
-                  fill={barColor}
-                />
-              );
-            })
-          : null}
-        {showCumulative ? <path d={path} fill="none" stroke={lineColor} strokeWidth={1.5} /> : null}
-        <line
-          x1={pad.left}
-          y1={pad.top + plotHeight}
-          x2={width - pad.right}
-          y2={pad.top + plotHeight}
-          stroke="#e2e8f0"
-        />
-        <line x1={pad.left} y1={pad.top} x2={pad.left} y2={pad.top + plotHeight} stroke="#e2e8f0" />
-        <line
-          x1={width - pad.right}
-          y1={pad.top}
-          x2={width - pad.right}
-          y2={pad.top + plotHeight}
-          stroke="#e2e8f0"
-        />
-        <text
-          x={pad.left + plotLabelOffset(width, pad)}
-          y={height - 1}
-          fill="#e2e8f0"
-          fontSize={8}
-          textAnchor="middle"
-        >
-          Ω
-        </text>
-        <text
-          x={12}
-          y={pad.top + plotHeight / 2}
-          fill="#e2e8f0"
-          fontSize={8}
-          textAnchor="middle"
-          transform={`rotate(-90 12 ${pad.top + plotHeight / 2})`}
-        >
-          count
-        </text>
-        <text
-          x={width - 10}
-          y={pad.top + plotHeight / 2}
-          fill="#e2e8f0"
-          fontSize={8}
-          textAnchor="middle"
-          transform={`rotate(90 ${width - 10} ${pad.top + plotHeight / 2})`}
-        >
-          %
-        </text>
-      </svg>
+      />
     </div>
   );
+}
+
+type DrawHistogramOptions = SingleHistogramChartProps;
+
+function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOptions): void {
+  const {
+    title,
+    countKey,
+    cumulativeKey,
+    barColor,
+    lineColor,
+    histogram,
+    showCount,
+    showCumulative,
+    width,
+    height,
+    pad,
+    plotHeight,
+    scaleX,
+    scaleCountY,
+    scalePercentY,
+    xTicks,
+    countTicks,
+    percentTicks,
+  } = options;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.floor(width * ratio);
+  canvas.height = Math.floor(height * ratio);
+  const context = canvas.getContext("2d");
+  if (!context) {
+    return;
+  }
+
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = "#020617";
+  context.fillRect(0, 0, width, height);
+
+  drawTitle(context, title, pad.left);
+  drawCountTicks(context, countTicks, scaleCountY, width, pad);
+  drawXTicks(context, xTicks, scaleX, width, height, pad, plotHeight);
+  drawPercentTicks(context, percentTicks, scalePercentY, width, pad);
+
+  if (showCount) {
+    drawBars(context, histogram.series, countKey, barColor, scaleX, scaleCountY, pad, plotHeight);
+  }
+  if (showCumulative) {
+    drawCumulativeLine(context, histogram.series, cumulativeKey, lineColor, scaleX, scalePercentY);
+  }
+
+  drawAxes(context, width, pad, plotHeight);
+  drawAxisLabels(context, width, height, pad, plotHeight);
+}
+
+function drawTitle(context: CanvasRenderingContext2D, title: string, x: number): void {
+  context.fillStyle = "#e2e8f0";
+  context.font = "700 9px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  context.fillText(title, x, 12);
+}
+
+function drawCountTicks(
+  context: CanvasRenderingContext2D,
+  ticks: number[],
+  scaleCountY: (value: number) => number,
+  width: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+): void {
+  context.font = "8px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "right";
+  context.textBaseline = "middle";
+  for (const tick of ticks) {
+    const y = scaleCountY(tick);
+    drawDashedLine(context, pad.left, y, width - pad.right, y, "#334155");
+    drawLine(context, pad.left - 3, y, pad.left, y, "#e2e8f0");
+    context.fillStyle = "#e2e8f0";
+    context.fillText(formatTickValue(tick), pad.left - 6, y + 1);
+  }
+}
+
+function drawXTicks(
+  context: CanvasRenderingContext2D,
+  ticks: number[],
+  scaleX: (value: number) => number,
+  width: number,
+  height: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  plotHeight: number,
+): void {
+  context.font = "7px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "alphabetic";
+  for (const tick of ticks) {
+    const x = clamp(scaleX(tick), pad.left, width - pad.right);
+    drawLine(context, x, pad.top + plotHeight, x, pad.top + plotHeight + 3, "#e2e8f0");
+    context.fillStyle = "#e2e8f0";
+    context.fillText(formatAxisValue(tick), x, height - 9);
+  }
+}
+
+function drawPercentTicks(
+  context: CanvasRenderingContext2D,
+  ticks: number[],
+  scalePercentY: (value: number) => number,
+  width: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+): void {
+  context.font = "8px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  for (const tick of ticks) {
+    const y = scalePercentY(tick);
+    drawLine(context, width - pad.right, y, width - pad.right + 3, y, "#e2e8f0");
+    context.fillStyle = "#e2e8f0";
+    context.fillText(formatTickValue(tick), width - pad.right + 6, y + 1);
+  }
+}
+
+function drawBars(
+  context: CanvasRenderingContext2D,
+  bins: HistogramSeries[],
+  countKey: HistogramCountKey,
+  color: string,
+  scaleX: (value: number) => number,
+  scaleCountY: (value: number) => number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  plotHeight: number,
+): void {
+  context.fillStyle = color;
+  for (const bin of bins) {
+    const x0 = scaleX(bin.binStart);
+    const x1 = scaleX(bin.binEnd);
+    const y = scaleCountY(getCountValue(bin, countKey));
+    const barWidth = Math.max(1, x1 - x0);
+    context.fillRect(x0, y, barWidth, pad.top + plotHeight - y);
+  }
+}
+
+function drawCumulativeLine(
+  context: CanvasRenderingContext2D,
+  bins: HistogramSeries[],
+  cumulativeKey: HistogramCumulativeKey,
+  color: string,
+  scaleX: (value: number) => number,
+  scalePercentY: (value: number) => number,
+): void {
+  context.beginPath();
+  bins.forEach((bin, index) => {
+    const x = scaleX((bin.binStart + bin.binEnd) / 2);
+    const y = scalePercentY(getCumulativeValue(bin, cumulativeKey));
+    if (index === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  });
+  context.strokeStyle = color;
+  context.lineWidth = 1.5;
+  context.setLineDash([]);
+  context.stroke();
+}
+
+function drawAxes(
+  context: CanvasRenderingContext2D,
+  width: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  plotHeight: number,
+): void {
+  drawLine(
+    context,
+    pad.left,
+    pad.top + plotHeight,
+    width - pad.right,
+    pad.top + plotHeight,
+    "#e2e8f0",
+  );
+  drawLine(context, pad.left, pad.top, pad.left, pad.top + plotHeight, "#e2e8f0");
+  drawLine(context, width - pad.right, pad.top, width - pad.right, pad.top + plotHeight, "#e2e8f0");
+}
+
+function drawAxisLabels(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+  plotHeight: number,
+): void {
+  context.fillStyle = "#e2e8f0";
+  context.font = "8px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "alphabetic";
+  context.fillText("Ω", pad.left + plotLabelOffset(width, pad), height - 1);
+
+  drawRotatedText(context, "count", 12, pad.top + plotHeight / 2, -Math.PI / 2);
+  drawRotatedText(context, "%", width - 10, pad.top + plotHeight / 2, Math.PI / 2);
+}
+
+function drawRotatedText(
+  context: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  angle: number,
+): void {
+  context.save();
+  context.translate(x, y);
+  context.rotate(angle);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(text, 0, 0);
+  context.restore();
+}
+
+function drawLine(
+  context: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  color: string,
+): void {
+  context.beginPath();
+  context.setLineDash([]);
+  context.strokeStyle = color;
+  context.lineWidth = 1;
+  context.moveTo(x0, y0);
+  context.lineTo(x1, y1);
+  context.stroke();
+}
+
+function drawDashedLine(
+  context: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  color: string,
+): void {
+  context.beginPath();
+  context.setLineDash([3, 3]);
+  context.strokeStyle = color;
+  context.lineWidth = 1;
+  context.moveTo(x0, y0);
+  context.lineTo(x1, y1);
+  context.stroke();
+  context.setLineDash([]);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 function getCountValue(bin: HistogramSeries, key: HistogramCountKey): number {
@@ -379,4 +580,8 @@ function getCountValue(bin: HistogramSeries, key: HistogramCountKey): number {
 
 function getCumulativeValue(bin: HistogramSeries, key: HistogramCumulativeKey): number {
   return key === "beforeCumulative" ? bin.beforeCumulative : bin.afterCumulative;
+}
+
+function formatBinWidthInput(value: number): string {
+  return value.toExponential(2);
 }

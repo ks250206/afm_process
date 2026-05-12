@@ -20,8 +20,22 @@ export function createHistogramData(
   binWidth: number,
   useLogX: boolean,
 ): HistogramData {
-  const beforeValues = before.flat().filter((value) => Number.isFinite(value));
-  const afterValues = after.flat().filter((value) => Number.isFinite(value));
+  return createHistogramDataFromValues(
+    matrixToFiniteValues(before),
+    matrixToFiniteValues(after),
+    binWidth,
+    useLogX,
+  );
+}
+
+export function createHistogramDataFromValues(
+  beforeInput: ArrayLike<number>,
+  afterInput: ArrayLike<number>,
+  binWidth: number,
+  useLogX: boolean,
+): HistogramData {
+  const beforeValues = finiteValues(beforeInput);
+  const afterValues = finiteValues(afterInput);
   const totalLength = beforeValues.length + afterValues.length;
 
   if (totalLength === 0 || binWidth <= 0) {
@@ -70,6 +84,29 @@ export function createHistogramData(
       };
     }),
   };
+}
+
+function matrixToFiniteValues(matrix: Matrix): number[] {
+  const values: number[] = [];
+  for (const row of matrix) {
+    for (const value of row) {
+      if (Number.isFinite(value)) {
+        values.push(value);
+      }
+    }
+  }
+  return values;
+}
+
+function finiteValues(input: ArrayLike<number>): number[] {
+  const values: number[] = [];
+  for (let index = 0; index < input.length; index += 1) {
+    const value = input[index];
+    if (Number.isFinite(value)) {
+      values.push(value);
+    }
+  }
+  return values;
 }
 
 function createLinearBins(min: number, max: number, binWidth: number): number[] {

@@ -2,10 +2,11 @@ import { type ChangeEvent, type PointerEvent, useEffect, useMemo, useRef, useSta
 import { CanvasPanel } from "./components/CanvasPanel";
 import { HistogramPanel } from "./components/HistogramPanel";
 import { Sidebar } from "./components/Sidebar";
+import { useHistogramWorker } from "./hooks/useHistogramWorker";
 import { createHitachiCsvBlob, decodeAfmCsvDocument, type AfmCsvDocument } from "./lib/afmCsv";
 import { downloadBlob, downloadText } from "./lib/download";
 import { getErrorMessage } from "./lib/errors";
-import { createHistogramData } from "./lib/histogram";
+import { MIN_LINEAR_HISTOGRAM_BIN_WIDTH } from "./lib/histogramSettings";
 import {
   getRegionLabel,
   hitRegion,
@@ -38,7 +39,7 @@ function App() {
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null);
   const [dragOperation, setDragOperation] = useState<DragOperation | null>(null);
   const [dragPreview, setDragPreview] = useState<Rect | null>(null);
-  const [histogramBinWidth, setHistogramBinWidth] = useState(1e6);
+  const [histogramBinWidth, setHistogramBinWidth] = useState(MIN_LINEAR_HISTOGRAM_BIN_WIDTH);
   const [showHistogramCount, setShowHistogramCount] = useState(true);
   const [showHistogramCumulative, setShowHistogramCumulative] = useState(true);
   const [histogramLogX, setHistogramLogX] = useState(false);
@@ -87,12 +88,12 @@ function App() {
   }, [image, correctionMask, refMask]);
 
   const stats = useMemo(() => (image ? getStats(image) : null), [image]);
-  const histogram = useMemo(() => {
-    if (!image || !processed?.after) {
-      return null;
-    }
-    return createHistogramData(image, processed.after, histogramBinWidth, histogramLogX);
-  }, [histogramBinWidth, histogramLogX, image, processed?.after]);
+  const histogram = useHistogramWorker(
+    image,
+    processed?.after ?? null,
+    histogramBinWidth,
+    histogramLogX,
+  );
   const selectedRegion = regions.find((region) => region.id === selectedRegionId) ?? null;
   const selectedLabel = selectedRegion ? getRegionLabel(selectedRegion, regions) : null;
   const correctionCount = correctionMask ? countMask(correctionMask) : 0;
@@ -362,6 +363,13 @@ function App() {
     downloadBlob("afm_after_hitachi.csv", createHitachiCsvBlob(csvDocument, processed.after));
   }
 
+  function handleHistogramLogXChange(nextLogX: boolean): void {
+    setHistogramLogX(nextLogX);
+    if (!nextLogX) {
+      setHistogramBinWidth((value) => Math.max(value, MIN_LINEAR_HISTOGRAM_BIN_WIDTH));
+    }
+  }
+
   function pushHistory(): void {
     const snapshot = regions.map((region) => ({ ...region, rect: { ...region.rect } }));
     setHistory((items) => [...items.slice(-19), snapshot]);
@@ -467,7 +475,9 @@ function App() {
                 palette="gray"
               />
               <HistogramPanel
-                histogram={histogram}
+                histogram={histogram.histogram}
+                isLoading={histogram.isLoading}
+                histogramError={histogram.error}
                 binWidth={histogramBinWidth}
                 onBinWidthChange={setHistogramBinWidth}
                 showCount={showHistogramCount}
@@ -475,7 +485,7 @@ function App() {
                 showCumulative={showHistogramCumulative}
                 onShowCumulativeChange={setShowHistogramCumulative}
                 logX={histogramLogX}
-                onLogXChange={setHistogramLogX}
+                onLogXChange={handleHistogramLogXChange}
               />
             </div>
           </div>
