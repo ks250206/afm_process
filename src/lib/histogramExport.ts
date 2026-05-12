@@ -120,6 +120,7 @@ function drawHistogramExport(
   drawAxes(context, kind === "before" ? "Before" : "After", xTicks, countTicks, percentTicks, {
     ...geometry,
     logX: options.logX,
+    logCountY: options.logCountY,
   });
 }
 
@@ -129,7 +130,7 @@ function drawAxes(
   xTicks: number[],
   countTicks: number[],
   percentTicks: number[],
-  geometry: Geometry & { logX: boolean },
+  geometry: Geometry & { logX: boolean; logCountY: boolean },
 ): void {
   const plotBottom = PAD.top + geometry.plotHeight;
   const plotRight = PAD.left + geometry.plotWidth;
@@ -174,7 +175,11 @@ function drawAxes(
     context.moveTo(PAD.left, y);
     context.lineTo(plotRight, y);
     context.stroke();
-    context.fillText(formatTickValue(tick), PAD.left - 10, y + 5);
+    if (geometry.logCountY && tick > 0) {
+      drawPowerTick(context, tick, PAD.left - 10, y + 5, "right");
+    } else {
+      context.fillText(formatTickValue(tick), PAD.left - 10, y + 5);
+    }
   }
 
   context.setLineDash([]);
@@ -197,11 +202,11 @@ function drawAxes(
     context.lineTo(x, plotBottom + 6);
     context.strokeStyle = "#e2e8f0";
     context.stroke();
-    context.fillText(
-      geometry.logX ? formatPowerTick(tick) : formatAxisValue(tick),
-      x,
-      plotBottom + 28,
-    );
+    if (geometry.logX) {
+      drawPowerTick(context, tick, x, plotBottom + 28, "center");
+    } else {
+      context.fillText(formatAxisValue(tick), x, plotBottom + 28);
+    }
   }
 }
 
@@ -317,8 +322,23 @@ function formatCsvNumber(value: number): string {
   return Number.isFinite(value) ? String(value) : "";
 }
 
-function formatPowerTick(value: number): string {
-  return `1e${Math.round(Math.log10(value))}`;
+function drawPowerTick(
+  context: CanvasRenderingContext2D,
+  value: number,
+  x: number,
+  y: number,
+  align: CanvasTextAlign,
+): void {
+  const exponent = String(Math.round(Math.log10(value)));
+  context.save();
+  context.textAlign = align;
+  context.fillText("10", x, y);
+  const baseWidth = context.measureText("10").width;
+  const exponentX =
+    align === "right" ? x : align === "center" ? x + baseWidth * 0.5 : x + baseWidth;
+  context.font = "12px system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+  context.fillText(exponent, exponentX, y - 8);
+  context.restore();
 }
 
 function clamp(value: number, min: number, max: number): number {

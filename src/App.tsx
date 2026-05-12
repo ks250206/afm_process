@@ -45,6 +45,7 @@ function App() {
   const refMaskCanvasRef = useRef<HTMLCanvasElement>(null);
   const correctionMaskCanvasRef = useRef<HTMLCanvasElement>(null);
   const [image, setImage] = useState<Matrix | null>(null);
+  const [csvFileName, setCsvFileName] = useState<string | null>(null);
   const [csvDocument, setCsvDocument] = useState<AfmCsvDocument | null>(null);
   const [regions, setRegions] = useState<MaskRegion[]>([]);
   const [history, setHistory] = useState<MaskRegion[][]>([]);
@@ -204,6 +205,7 @@ function App() {
       const nextDocument = decodeAfmCsvDocument(await file.arrayBuffer());
       const nextImage = nextDocument.matrix;
       setImage(nextImage);
+      setCsvFileName(file.name);
       setCsvDocument(nextDocument);
       setBeforeColorRange(getMatrixRange(nextImage));
       setAfterColorRange(null);
@@ -476,6 +478,7 @@ function App() {
         title: "afmProcess Report",
         generatedAt: new Date().toISOString(),
         metrics: [
+          { label: "CSV file", value: csvFileName ?? "-" },
           { label: "Shape", value: stats ? `${stats.rows} x ${stats.cols}` : "-" },
           { label: "Input min", value: stats ? stats.min.toExponential(3) : "-" },
           { label: "Input max", value: stats ? stats.max.toExponential(3) : "-" },
@@ -629,6 +632,7 @@ function App() {
       <div className="grid h-screen lg:grid-cols-[280px_minmax(0,1fr)]">
         <Sidebar
           stats={stats}
+          csvFileName={csvFileName}
           maskMode={maskMode}
           selectedLabel={selectedLabel}
           hasImage={Boolean(image)}
@@ -764,7 +768,7 @@ function Toast({ message }: { message: string | null }) {
   }
 
   return (
-    <div className="pointer-events-none fixed top-4 right-4 z-50 max-w-md rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-lg">
+    <div className="pointer-events-none fixed top-4 left-1/2 z-50 max-w-md -translate-x-1/2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-2xl">
       {message}
     </div>
   );

@@ -1,8 +1,9 @@
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import type { ImageStats, MaskMode } from "../lib/types";
 
 type SidebarProps = {
   stats: ImageStats | null;
+  csvFileName: string | null;
   maskMode: MaskMode;
   selectedLabel: string | null;
   hasImage: boolean;
@@ -31,6 +32,7 @@ type SidebarProps = {
 
 export function Sidebar({
   stats,
+  csvFileName,
   maskMode,
   selectedLabel,
   hasImage,
@@ -148,51 +150,61 @@ export function Sidebar({
 
       <section className="flex flex-col gap-3">
         <PanelTitle title="Export" />
-        <button
-          className="buttonLike"
-          type="button"
-          onClick={onDownloadPng}
-          disabled={!hasProcessedImage}
-        >
-          Download after PNG
-        </button>
-        <button
-          className="buttonLike"
-          type="button"
-          onClick={onDownloadHitachiCsv}
-          disabled={!hasProcessedImage || !hasCsvDocument}
-        >
-          Download Hitachi CSV
-        </button>
-        <button
-          className="buttonLike"
-          type="button"
-          onClick={onDownloadHistogramCsv}
-          disabled={!hasHistogram}
-        >
-          Download histogram CSV
-        </button>
-        <button
-          className="buttonLike"
-          type="button"
-          onClick={onDownloadHistogramPngs}
-          disabled={!hasHistogram}
-        >
-          Download histogram PNGs
-        </button>
-        <button
-          className="buttonLike"
-          type="button"
-          onClick={onDownloadReportHtml}
-          disabled={!hasImage}
-        >
-          Download report HTML
-        </button>
+        <ExportGroup title="After">
+          <button
+            className="buttonLike"
+            type="button"
+            onClick={onDownloadPng}
+            disabled={!hasProcessedImage}
+          >
+            After PNG
+          </button>
+          <button
+            className="buttonLike"
+            type="button"
+            onClick={onDownloadHitachiCsv}
+            disabled={!hasProcessedImage || !hasCsvDocument}
+          >
+            Hitachi CSV
+          </button>
+        </ExportGroup>
+        <ExportGroup title="Histogram">
+          <button
+            className="buttonLike"
+            type="button"
+            onClick={onDownloadHistogramCsv}
+            disabled={!hasHistogram}
+          >
+            Histogram CSV
+          </button>
+          <button
+            className="buttonLike"
+            type="button"
+            onClick={onDownloadHistogramPngs}
+            disabled={!hasHistogram}
+          >
+            Histogram PNGs
+          </button>
+        </ExportGroup>
+        <ExportGroup title="Report" columns={1}>
+          <button
+            className="buttonLike"
+            type="button"
+            onClick={onDownloadReportHtml}
+            disabled={!hasImage}
+          >
+            Report HTML
+          </button>
+        </ExportGroup>
       </section>
 
       <section className="flex flex-col gap-3">
         <PanelTitle title="Status" />
         <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-slate-500">File</dt>
+          <dd className="max-w-[9rem] truncate text-right" title={csvFileName ?? undefined}>
+            {csvFileName ?? "-"}
+          </dd>
           <dt className="text-slate-500">Shape</dt>
           <dd>{stats ? `${stats.rows} x ${stats.cols}` : "-"}</dd>
           <dt className="text-slate-500">Min</dt>
@@ -218,6 +230,23 @@ function PanelTitle({ title }: { title: string }) {
     <h2 className="border-t border-slate-100 pt-3 text-sm font-semibold text-slate-950 first:border-t-0 first:pt-0">
       {title}
     </h2>
+  );
+}
+
+function ExportGroup({
+  title,
+  columns = 2,
+  children,
+}: {
+  title: string;
+  columns?: 1 | 2;
+  children: ReactNode;
+}) {
+  return (
+    <div className="rounded border border-slate-200 bg-slate-50 p-2">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+      <div className={columns === 2 ? "grid grid-cols-2 gap-2" : "grid gap-2"}>{children}</div>
+    </div>
   );
 }
 

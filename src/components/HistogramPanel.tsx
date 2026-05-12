@@ -542,6 +542,7 @@ function SingleHistogramChart({
             countTicks={countTicks}
             percentTicks={percentTicks}
             logX={logX}
+            logCountY={logCountY}
             scaleX={geometry.scaleX}
             scaleCountY={geometry.scaleCountY}
             scalePercentY={geometry.scalePercentY}
@@ -709,6 +710,7 @@ type HistogramSvgOverlayProps = {
   countTicks: number[];
   percentTicks: number[];
   logX: boolean;
+  logCountY: boolean;
   scaleX: (value: number) => number;
   scaleCountY: (value: number) => number;
   scalePercentY: (value: number) => number;
@@ -724,6 +726,7 @@ function HistogramSvgOverlay({
   countTicks,
   percentTicks,
   logX,
+  logCountY,
   scaleX,
   scaleCountY,
   scalePercentY,
@@ -754,9 +757,7 @@ function HistogramSvgOverlay({
               strokeDasharray="3 3"
             />
             <line x1={pad.left - 3} y1={y} x2={pad.left} y2={y} stroke="#e2e8f0" />
-            <text x={pad.left - 6} y={y + 3.5} fill="#e2e8f0" fontSize={9} textAnchor="end">
-              {formatTickValue(tick)}
-            </text>
+            <CountTickLabel x={pad.left - 6} y={y + 3.5} value={tick} logCountY={logCountY} />
           </g>
         );
       })}
@@ -813,6 +814,36 @@ function HistogramSvgOverlay({
         %
       </text>
     </svg>
+  );
+}
+
+function CountTickLabel({
+  x,
+  y,
+  value,
+  logCountY,
+}: {
+  x: number;
+  y: number;
+  value: number;
+  logCountY: boolean;
+}) {
+  if (!logCountY || value <= 0) {
+    return (
+      <text x={x} y={y} fill="#e2e8f0" fontSize={9} textAnchor="end">
+        {formatTickValue(value)}
+      </text>
+    );
+  }
+
+  const exponent = Math.round(Math.log10(value));
+  return (
+    <text x={x} y={y} fill="#e2e8f0" fontSize={9} textAnchor="end">
+      10
+      <tspan dy="-0.45em" fontSize={7}>
+        {exponent}
+      </tspan>
+    </text>
   );
 }
 
