@@ -52,9 +52,14 @@ function App() {
   const [histogramLogX, setHistogramLogX] = useState(false);
   const [beforeColorRange, setBeforeColorRange] = useState<ColorRange | null>(null);
   const [afterColorRange, setAfterColorRange] = useState<ColorRange | null>(null);
+  const [filterColorRange, setFilterColorRange] = useState<ColorRange | null>(null);
+  const [histogramXRange, setHistogramXRange] = useState<ColorRange | null>(null);
   const [beforeColorScale, setBeforeColorScale] = useState<ColorScale>("linear");
   const [afterColorScale, setAfterColorScale] = useState<ColorScale>("linear");
+  const [filterColorScale, setFilterColorScale] = useState<ColorScale>("linear");
   const [afterColorRangeDirty, setAfterColorRangeDirty] = useState(false);
+  const [filterColorRangeDirty, setFilterColorRangeDirty] = useState(false);
+  const [histogramXRangeDirty, setHistogramXRangeDirty] = useState(false);
   const [status, setStatus] = useState("Data is loading.");
   const [error, setError] = useState<string | null>(null);
 
@@ -130,6 +135,36 @@ function App() {
   }, [afterColorRangeDirty, processed?.after]);
 
   useEffect(() => {
+    if (!processed?.filter) {
+      if (!filterColorRangeDirty) {
+        setFilterColorRange(null);
+      }
+      return;
+    }
+
+    if (!filterColorRangeDirty) {
+      setFilterColorRange(getMatrixRange(processed.filter));
+    }
+  }, [filterColorRangeDirty, processed?.filter]);
+
+  useEffect(() => {
+    const series = histogram.histogram?.series;
+    if (!series || series.length === 0) {
+      if (!histogramXRangeDirty) {
+        setHistogramXRange(null);
+      }
+      return;
+    }
+
+    if (!histogramXRangeDirty) {
+      setHistogramXRange({
+        min: series[0].binStart,
+        max: series[series.length - 1].binEnd,
+      });
+    }
+  }, [histogram.histogram, histogramXRangeDirty]);
+
+  useEffect(() => {
     function handleDeleteKey(event: KeyboardEvent): void {
       if (event.key !== "Delete" || !selectedRegion) {
         return;
@@ -166,9 +201,14 @@ function App() {
       setCsvDocument(nextDocument);
       setBeforeColorRange(getMatrixRange(nextImage));
       setAfterColorRange(null);
+      setFilterColorRange(null);
+      setHistogramXRange(null);
       setBeforeColorScale("linear");
       setAfterColorScale("linear");
+      setFilterColorScale("linear");
       setAfterColorRangeDirty(false);
+      setFilterColorRangeDirty(false);
+      setHistogramXRangeDirty(false);
       setRegions([]);
       setSelectedRegionId(null);
       setHistory([]);
@@ -411,6 +451,16 @@ function App() {
     setAfterColorRangeDirty(true);
   }
 
+  function updateFilterColorRange(range: ColorRange): void {
+    setFilterColorRange(range);
+    setFilterColorRangeDirty(true);
+  }
+
+  function updateHistogramXRange(range: ColorRange): void {
+    setHistogramXRange(range);
+    setHistogramXRangeDirty(true);
+  }
+
   function autoBeforeColorRange(): void {
     if (!image) {
       return;
@@ -424,6 +474,26 @@ function App() {
     }
     setAfterColorRange(getMatrixRange(processed.after));
     setAfterColorRangeDirty(false);
+  }
+
+  function autoFilterColorRange(): void {
+    if (!processed?.filter) {
+      return;
+    }
+    setFilterColorRange(getMatrixRange(processed.filter));
+    setFilterColorRangeDirty(false);
+  }
+
+  function autoHistogramXRange(): void {
+    const series = histogram.histogram?.series;
+    if (!series || series.length === 0) {
+      return;
+    }
+    setHistogramXRange({
+      min: series[0].binStart,
+      max: series[series.length - 1].binEnd,
+    });
+    setHistogramXRangeDirty(false);
   }
 
   function pushHistory(): void {
@@ -529,7 +599,16 @@ function App() {
                 onColorScaleChange={setAfterColorScale}
                 onAutoColorRange={autoAfterColorRange}
               />
-              <CanvasPanel title="Filter" matrix={processed?.filter ?? null} palette="hot" />
+              <CanvasPanel
+                title="Filter"
+                matrix={processed?.filter ?? null}
+                palette="hot"
+                colorRange={filterColorRange}
+                colorScale={filterColorScale}
+                onColorRangeChange={updateFilterColorRange}
+                onColorScaleChange={setFilterColorScale}
+                onAutoColorRange={autoFilterColorRange}
+              />
               <CanvasPanel
                 title="Correction mask"
                 matrix={correctionMask ? maskToMatrix(correctionMask) : null}
@@ -554,6 +633,9 @@ function App() {
                 onShowCumulativeChange={setShowHistogramCumulative}
                 logX={histogramLogX}
                 onLogXChange={handleHistogramLogXChange}
+                xRange={histogramXRange}
+                onXRangeChange={updateHistogramXRange}
+                onAutoXRange={autoHistogramXRange}
               />
             </div>
           </div>

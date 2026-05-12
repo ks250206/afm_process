@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   createTicks,
   createXAxisTicks,
@@ -12,6 +12,7 @@ import {
   parseHistogramBinWidth,
   parseHistogramPointsPerDecade,
 } from "../lib/histogramSettings";
+import type { ColorRange } from "../lib/colorMap";
 
 type HistogramPanelProps = {
   histogram: HistogramData | null;
@@ -27,6 +28,9 @@ type HistogramPanelProps = {
   onShowCumulativeChange: (value: boolean) => void;
   logX: boolean;
   onLogXChange: (value: boolean) => void;
+  xRange: ColorRange | null;
+  onXRangeChange: (range: ColorRange) => void;
+  onAutoXRange: () => void;
 };
 
 export function HistogramPanel({
@@ -43,6 +47,9 @@ export function HistogramPanel({
   onShowCumulativeChange,
   logX,
   onLogXChange,
+  xRange,
+  onXRangeChange,
+  onAutoXRange,
 }: HistogramPanelProps) {
   const [binInput, setBinInput] = useState(() =>
     formatHistogramBinInput(logX, binWidth, pointsPerDecade),
@@ -94,6 +101,7 @@ export function HistogramPanel({
           showCount={showCount}
           showCumulative={showCumulative}
           logX={logX}
+          xRange={xRange}
           isLoading={isLoading}
         />
         {isLoading ? (
@@ -107,6 +115,13 @@ export function HistogramPanel({
       </div>
       {histogramError ? <p className="mt-2 text-xs text-red-600">{histogramError}</p> : null}
       <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs">
+        {histogram && xRange ? (
+          <HistogramRangeControls
+            range={xRange}
+            onRangeChange={onXRangeChange}
+            onAuto={onAutoXRange}
+          />
+        ) : null}
         <label className="text-slate-600" htmlFor="histogram-bin-setting">
           {binLabel}
         </label>
@@ -164,12 +179,14 @@ function HistogramChart({
   showCount,
   showCumulative,
   logX,
+  xRange,
   isLoading,
 }: {
   histogram: HistogramData | null;
   showCount: boolean;
   showCumulative: boolean;
   logX: boolean;
+  xRange: ColorRange | null;
   isLoading: boolean;
 }) {
   const width = 360;
@@ -186,7 +203,8 @@ function HistogramChart({
 
   const first = histogram.series[0];
   const last = histogram.series[histogram.series.length - 1];
-  const xTicks = createXAxisTicks(first.binStart, last.binEnd, logX);
+  const visibleXRange = resolveHistogramRange(xRange, first.binStart, last.binEnd, logX);
+  const xTicks = createXAxisTicks(visibleXRange.min, visibleXRange.max, logX);
   const beforeCountTicks = createTicks(0, histogram.beforeMaxCount, 3, false);
   const afterCountTicks = createTicks(0, histogram.afterMaxCount, 3, false);
   const percentTicks = [25, 50, 75, 100];
@@ -207,6 +225,7 @@ function HistogramChart({
         pad={pad}
         countMax={histogram.beforeMaxCount}
         logX={logX}
+        xRange={visibleXRange}
         xTicks={xTicks}
         countTicks={beforeCountTicks}
         percentTicks={percentTicks}
@@ -225,10 +244,96 @@ function HistogramChart({
         pad={pad}
         countMax={histogram.afterMaxCount}
         logX={logX}
+        xRange={visibleXRange}
         xTicks={xTicks}
         countTicks={afterCountTicks}
         percentTicks={percentTicks}
       />
+    </div>
+  );
+}
+
+function HistogramRangeControls({
+  range,
+  onRangeChange,
+  onAuto,
+}: {
+  range: ColorRange;
+  onRangeChange: (range: ColorRange) => void;
+  onAuto: () => void;
+}) {
+  const id = useId();
+  const [minInput, setMinInput] = useState(() => formatRangeInput(range.min));
+  const [maxInput, setMaxInput] = useState(() => formatRangeInput(range.max));
+
+  useEffect(() => {
+    setMinInput(formatRangeInput(range.min));
+    setMaxInput(formatRangeInput(range.max));
+  }, [range.max, range.min]);
+
+  function commitRange(): void {
+    const min = Number(minInput);
+    const max = Number(maxInput);
+    if (Number.isFinite(min) && Number.isFinite(max) && min < max) {
+      onRangeChange({ min, max });
+      return;
+    }
+
+    setMinInput(formatRangeInput(range.min));
+    setMaxInput(formatRangeInput(range.max));
+  }
+
+  return (
+    <div className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5">
+      <label className="text-slate-500" htmlFor={`${id}-min`}>
+        Min
+      </label>
+      <input
+        id={`${id}-min`}
+        className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
+        type="text"
+        inputMode="decimal"
+        value={minInput}
+        onChange={(event) => setMinInput(event.target.value)}
+        onBlur={commitRange}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setMinInput(formatRangeInput(range.min));
+            setMaxInput(formatRangeInput(range.max));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <label className="text-slate-500" htmlFor={`${id}-max`}>
+        Max
+      </label>
+      <input
+        id={`${id}-max`}
+        className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
+        type="text"
+        inputMode="decimal"
+        value={maxInput}
+        onChange={(event) => setMaxInput(event.target.value)}
+        onBlur={commitRange}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setMinInput(formatRangeInput(range.min));
+            setMaxInput(formatRangeInput(range.max));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <button
+        className="rounded border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50"
+        type="button"
+        onClick={onAuto}
+      >
+        Auto
+      </button>
     </div>
   );
 }
@@ -250,6 +355,7 @@ type SingleHistogramChartProps = {
   pad: { top: number; right: number; bottom: number; left: number };
   countMax: number;
   logX: boolean;
+  xRange: ColorRange;
   xTicks: number[];
   countTicks: number[];
   percentTicks: number[];
@@ -276,6 +382,7 @@ function SingleHistogramChart({
   pad,
   countMax,
   logX,
+  xRange,
   xTicks,
   countTicks,
   percentTicks,
@@ -307,7 +414,7 @@ function SingleHistogramChart({
     return () => observer.disconnect();
   }, [height, width]);
 
-  const geometry = createChartGeometry(histogram, countMax, logX, size.width, size.height, pad);
+  const geometry = createChartGeometry(countMax, logX, xRange, size.width, size.height, pad);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -400,24 +507,22 @@ type DrawHistogramOptions = {
 };
 
 function createChartGeometry(
-  histogram: HistogramData,
   countMax: number,
   logX: boolean,
+  xRange: ColorRange,
   width: number,
   height: number,
   pad: { top: number; right: number; bottom: number; left: number },
 ): ChartGeometry {
   const plotWidth = Math.max(width - pad.left - pad.right, 1);
   const plotHeight = Math.max(height - pad.top - pad.bottom, 1);
-  const first = histogram.series[0];
-  const last = histogram.series[histogram.series.length - 1];
-  const minX = logX ? Math.log10(Math.max(first.binStart, Number.MIN_VALUE)) : first.binStart;
-  const maxX = logX ? Math.log10(Math.max(last.binEnd, Number.MIN_VALUE)) : last.binEnd;
-  const xRange = Math.max(maxX - minX, Number.MIN_VALUE);
+  const minX = logX ? Math.log10(Math.max(xRange.min, Number.MIN_VALUE)) : xRange.min;
+  const maxX = logX ? Math.log10(Math.max(xRange.max, Number.MIN_VALUE)) : xRange.max;
+  const xSpan = Math.max(maxX - minX, Number.MIN_VALUE);
 
   const scaleX = (value: number) => {
     const xValue = logX ? Math.log10(Math.max(value, Number.MIN_VALUE)) : value;
-    return pad.left + ((xValue - minX) / xRange) * plotWidth;
+    return pad.left + ((xValue - minX) / xSpan) * plotWidth;
   };
   const scaleCountY = (value: number) =>
     pad.top + plotHeight - (value / Math.max(countMax, 1)) * plotHeight;
@@ -460,6 +565,10 @@ function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOp
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#020617";
   context.fillRect(0, 0, width, height);
+  context.save();
+  context.beginPath();
+  context.rect(pad.left, pad.top, width - pad.left - pad.right, plotHeight);
+  context.clip();
 
   if (showCount) {
     drawBars(context, histogram.series, countKey, barColor, scaleX, scaleCountY, pad, plotHeight);
@@ -467,6 +576,7 @@ function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOp
   if (showCumulative) {
     drawCumulativeLine(context, histogram.series, cumulativeKey, lineColor, scaleX, scalePercentY);
   }
+  context.restore();
 }
 
 function drawBars(
@@ -672,8 +782,30 @@ function getCumulativeValue(bin: HistogramSeries, key: HistogramCumulativeKey): 
   return key === "beforeCumulative" ? bin.beforeCumulative : bin.afterCumulative;
 }
 
+function resolveHistogramRange(
+  range: ColorRange | null,
+  fallbackMin: number,
+  fallbackMax: number,
+  logX: boolean,
+): ColorRange {
+  if (
+    range &&
+    Number.isFinite(range.min) &&
+    Number.isFinite(range.max) &&
+    range.min < range.max &&
+    (!logX || range.min > 0)
+  ) {
+    return range;
+  }
+  return { min: fallbackMin, max: fallbackMax };
+}
+
 function formatHistogramBinInput(logX: boolean, binWidth: number, pointsPerDecade: number): string {
   return logX ? String(pointsPerDecade) : formatBinWidthInput(binWidth);
+}
+
+function formatRangeInput(value: number): string {
+  return Number.isFinite(value) ? value.toExponential(3) : "";
 }
 
 function formatBinWidthInput(value: number): string {
