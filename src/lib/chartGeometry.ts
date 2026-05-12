@@ -38,6 +38,58 @@ export function createTicks(min: number, max: number, steps: number, logScale: b
   return Array.from({ length: steps + 1 }, (_, index) => min + ((max - min) / steps) * index);
 }
 
+export function createXAxisTicks(min: number, max: number, logScale: boolean): number[] {
+  if (max <= min) {
+    return [min, max];
+  }
+
+  return logScale ? createLogPowerTicks(min, max) : createNiceLinearTicks(min, max, 4);
+}
+
+function createLogPowerTicks(min: number, max: number): number[] {
+  const minExponent = Math.ceil(Math.log10(Math.max(min, Number.MIN_VALUE)));
+  const maxExponent = Math.floor(Math.log10(Math.max(max, Number.MIN_VALUE)));
+  const ticks = Array.from(
+    { length: Math.max(maxExponent - minExponent + 1, 0) },
+    (_, index) => 10 ** (minExponent + index),
+  );
+
+  if (ticks.length > 0) {
+    return ticks;
+  }
+
+  const exponent = Math.round((Math.log10(min) + Math.log10(max)) / 2);
+  return [10 ** exponent];
+}
+
+function createNiceLinearTicks(min: number, max: number, targetCount: number): number[] {
+  const range = max - min;
+  const interval = niceInterval(range / Math.max(targetCount, 1));
+  const start = Math.ceil(min / interval) * interval;
+  const end = Math.floor(max / interval) * interval;
+  const ticks: number[] = [];
+
+  for (let value = start; value <= end + interval * 1e-9; value += interval) {
+    ticks.push(normalizeTickValue(value));
+  }
+
+  return ticks.length > 0 ? ticks : [min, max];
+}
+
+function niceInterval(rawInterval: number): number {
+  const exponent = Math.floor(Math.log10(rawInterval));
+  const fraction = rawInterval / 10 ** exponent;
+  const niceFraction = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+  return niceFraction * 10 ** exponent;
+}
+
+function normalizeTickValue(value: number): number {
+  if (Object.is(value, -0)) {
+    return 0;
+  }
+  return Number(value.toPrecision(12));
+}
+
 export function formatTickValue(value: number): string {
   if (Number.isInteger(value) && Math.abs(value) < 1000) {
     return String(value);

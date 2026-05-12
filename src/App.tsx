@@ -4,6 +4,7 @@ import { HistogramPanel } from "./components/HistogramPanel";
 import { Sidebar } from "./components/Sidebar";
 import { useHistogramWorker } from "./hooks/useHistogramWorker";
 import { createHitachiCsvBlob, decodeAfmCsvDocument, type AfmCsvDocument } from "./lib/afmCsv";
+import { getMatrixRange, type ColorRange, type ColorScale } from "./lib/colorMap";
 import { downloadBlob, downloadText } from "./lib/download";
 import { getErrorMessage } from "./lib/errors";
 import {
@@ -49,6 +50,11 @@ function App() {
   const [showHistogramCount, setShowHistogramCount] = useState(true);
   const [showHistogramCumulative, setShowHistogramCumulative] = useState(true);
   const [histogramLogX, setHistogramLogX] = useState(false);
+  const [beforeColorRange, setBeforeColorRange] = useState<ColorRange | null>(null);
+  const [afterColorRange, setAfterColorRange] = useState<ColorRange | null>(null);
+  const [beforeColorScale, setBeforeColorScale] = useState<ColorScale>("linear");
+  const [afterColorScale, setAfterColorScale] = useState<ColorScale>("linear");
+  const [afterColorRangeDirty, setAfterColorRangeDirty] = useState(false);
   const [status, setStatus] = useState("Data is loading.");
   const [error, setError] = useState<string | null>(null);
 
@@ -107,6 +113,19 @@ function App() {
   const refCount = refMask ? countMask(refMask) : 0;
 
   useEffect(() => {
+    if (!processed?.after) {
+      if (!afterColorRangeDirty) {
+        setAfterColorRange(null);
+      }
+      return;
+    }
+
+    if (!afterColorRangeDirty) {
+      setAfterColorRange(getMatrixRange(processed.after));
+    }
+  }, [afterColorRangeDirty, processed?.after]);
+
+  useEffect(() => {
     function handleDeleteKey(event: KeyboardEvent): void {
       if (event.key !== "Delete" || !selectedRegion) {
         return;
@@ -141,6 +160,11 @@ function App() {
       const cols = nextImage[0]?.length ?? 0;
       setImage(nextImage);
       setCsvDocument(nextDocument);
+      setBeforeColorRange(getMatrixRange(nextImage));
+      setAfterColorRange(null);
+      setBeforeColorScale("linear");
+      setAfterColorScale("linear");
+      setAfterColorRangeDirty(false);
       setRegions([]);
       setSelectedRegionId(null);
       setHistory([]);
@@ -374,6 +398,30 @@ function App() {
     setHistogramLogX(nextLogX);
   }
 
+  function updateBeforeColorRange(range: ColorRange): void {
+    setBeforeColorRange(range);
+  }
+
+  function updateAfterColorRange(range: ColorRange): void {
+    setAfterColorRange(range);
+    setAfterColorRangeDirty(true);
+  }
+
+  function autoBeforeColorRange(): void {
+    if (!image) {
+      return;
+    }
+    setBeforeColorRange(getMatrixRange(image));
+  }
+
+  function autoAfterColorRange(): void {
+    if (!processed?.after) {
+      return;
+    }
+    setAfterColorRange(getMatrixRange(processed.after));
+    setAfterColorRangeDirty(false);
+  }
+
   function pushHistory(): void {
     const snapshot = regions.map((region) => ({ ...region, rect: { ...region.rect } }));
     setHistory((items) => [...items.slice(-19), snapshot]);
@@ -456,6 +504,11 @@ function App() {
                 dragPreview={dragPreview}
                 canvasRef={beforeCanvasRef}
                 editable
+                colorRange={beforeColorRange}
+                colorScale={beforeColorScale}
+                onColorRangeChange={updateBeforeColorRange}
+                onColorScaleChange={setBeforeColorScale}
+                onAutoColorRange={autoBeforeColorRange}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
@@ -466,6 +519,11 @@ function App() {
                 matrix={processed?.after ?? null}
                 palette="inferno"
                 canvasRef={afterCanvasRef}
+                colorRange={afterColorRange}
+                colorScale={afterColorScale}
+                onColorRangeChange={updateAfterColorRange}
+                onColorScaleChange={setAfterColorScale}
+                onAutoColorRange={autoAfterColorRange}
               />
               <CanvasPanel title="Filter" matrix={processed?.filter ?? null} palette="hot" />
               <CanvasPanel

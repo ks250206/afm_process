@@ -1,5 +1,5 @@
-import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
-import { drawMatrix, type Palette } from "../lib/colorMap";
+import { type PointerEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { drawMatrix, type ColorRange, type ColorScale, type Palette } from "../lib/colorMap";
 import { getHandlePoints, getMaskColors, getRegionLabel } from "../lib/maskGeometry";
 import { normalizeRect } from "../lib/masks";
 import type { MaskMode, MaskRegion, Matrix, Rect } from "../lib/types";
@@ -14,6 +14,11 @@ type CanvasPanelProps = {
   dragPreview?: Rect | null;
   canvasRef?: RefObject<HTMLCanvasElement | null>;
   editable?: boolean;
+  colorRange?: ColorRange | null;
+  colorScale?: ColorScale;
+  onColorRangeChange?: (range: ColorRange) => void;
+  onColorScaleChange?: (scale: ColorScale) => void;
+  onAutoColorRange?: () => void;
   onPointerDown?: (event: PointerEvent<HTMLCanvasElement>) => void;
   onPointerMove?: (event: PointerEvent<HTMLCanvasElement>) => void;
   onPointerUp?: (event: PointerEvent<HTMLCanvasElement>) => void;
@@ -30,6 +35,11 @@ export function CanvasPanel({
   dragPreview,
   canvasRef,
   editable = false,
+  colorRange,
+  colorScale = "linear",
+  onColorRangeChange,
+  onColorScaleChange,
+  onAutoColorRange,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -44,8 +54,12 @@ export function CanvasPanel({
       return;
     }
 
-    drawMatrix(canvas, matrix, palette);
-  }, [matrix, palette, targetRef]);
+    drawMatrix(canvas, matrix, palette, { range: colorRange, scale: colorScale });
+  }, [colorRange, colorScale, matrix, palette, targetRef]);
+
+  const canEditColor = Boolean(
+    matrix && colorRange && onColorRangeChange && onColorScaleChange && onAutoColorRange,
+  );
 
   return (
     <article className="flex min-h-0 min-w-0 flex-col rounded border border-slate-200 bg-white p-3">
@@ -55,6 +69,15 @@ export function CanvasPanel({
           <span className="rounded bg-teal-50 px-2 py-1 text-xs text-teal-700">editable</span>
         ) : null}
       </div>
+      {canEditColor ? (
+        <ColorControls
+          range={colorRange ?? { min: 0, max: 0 }}
+          scale={colorScale}
+          onRangeChange={onColorRangeChange ?? (() => undefined)}
+          onScaleChange={onColorScaleChange ?? (() => undefined)}
+          onAuto={onAutoColorRange ?? (() => undefined)}
+        />
+      ) : null}
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-950 p-2">
         {matrix ? (
           <div className="relative aspect-square h-full max-h-full max-w-full">
@@ -80,6 +103,107 @@ export function CanvasPanel({
       </div>
     </article>
   );
+}
+
+function ColorControls({
+  range,
+  scale,
+  onRangeChange,
+  onScaleChange,
+  onAuto,
+}: {
+  range: ColorRange;
+  scale: ColorScale;
+  onRangeChange: (range: ColorRange) => void;
+  onScaleChange: (scale: ColorScale) => void;
+  onAuto: () => void;
+}) {
+  const id = useId();
+  const [minInput, setMinInput] = useState(() => formatRangeInput(range.min));
+  const [maxInput, setMaxInput] = useState(() => formatRangeInput(range.max));
+
+  useEffect(() => {
+    setMinInput(formatRangeInput(range.min));
+    setMaxInput(formatRangeInput(range.max));
+  }, [range.max, range.min]);
+
+  function commitRange(): void {
+    const min = Number(minInput);
+    const max = Number(maxInput);
+    if (Number.isFinite(min) && Number.isFinite(max) && min < max) {
+      onRangeChange({ min, max });
+      return;
+    }
+
+    setMinInput(formatRangeInput(range.min));
+    setMaxInput(formatRangeInput(range.max));
+  }
+
+  return (
+    <div className="mb-2 grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto] items-center gap-1.5 text-xs">
+      <label className="text-slate-500" htmlFor={`${id}-min`}>
+        Min
+      </label>
+      <input
+        id={`${id}-min`}
+        className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
+        type="text"
+        inputMode="decimal"
+        value={minInput}
+        onChange={(event) => setMinInput(event.target.value)}
+        onBlur={commitRange}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setMinInput(formatRangeInput(range.min));
+            setMaxInput(formatRangeInput(range.max));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <label className="text-slate-500" htmlFor={`${id}-max`}>
+        Max
+      </label>
+      <input
+        id={`${id}-max`}
+        className="min-w-0 rounded border border-slate-200 px-1.5 py-1 text-right tabular-nums"
+        type="text"
+        inputMode="decimal"
+        value={maxInput}
+        onChange={(event) => setMaxInput(event.target.value)}
+        onBlur={commitRange}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            setMinInput(formatRangeInput(range.min));
+            setMaxInput(formatRangeInput(range.max));
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <label className="flex items-center gap-1 text-slate-600">
+        <input
+          type="checkbox"
+          checked={scale === "log"}
+          onChange={(event) => onScaleChange(event.target.checked ? "log" : "linear")}
+        />
+        Log
+      </label>
+      <button
+        className="rounded border border-slate-200 px-2 py-1 text-slate-600 hover:bg-slate-50"
+        type="button"
+        onClick={onAuto}
+      >
+        Auto
+      </button>
+    </div>
+  );
+}
+
+function formatRangeInput(value: number): string {
+  return Number.isFinite(value) ? value.toExponential(3) : "";
 }
 
 type MaskOverlayProps = {

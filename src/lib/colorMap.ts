@@ -1,6 +1,14 @@
 import type { Mask, Matrix } from "./types";
 
 export type Palette = "inferno" | "hot" | "gray";
+export type ColorScale = "linear" | "log";
+export type ColorRange = { min: number; max: number };
+
+type DrawMatrixOptions = {
+  overlay?: Mask;
+  range?: ColorRange | null;
+  scale?: ColorScale;
+};
 
 const INFERNO_STOPS: Array<[number, number, number]> = [
   [0, 0, 4],
@@ -17,7 +25,7 @@ export function drawMatrix(
   canvas: HTMLCanvasElement,
   matrix: Matrix,
   palette: Palette,
-  overlay?: Mask,
+  options: DrawMatrixOptions = {},
 ): void {
   const rows = matrix.length;
   const cols = matrix[0]?.length ?? 0;
@@ -30,14 +38,15 @@ export function drawMatrix(
   }
 
   const imageData = context.createImageData(cols, rows);
-  const range = getRange(matrix);
+  const range = resolveColorRange(matrix, options.range);
+  const scale = options.scale ?? "linear";
 
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < cols; x += 1) {
       const index = (y * cols + x) * 4;
-      const normalized = normalize(matrix[y][x], range.min, range.max);
+      const normalized = normalizeColorValue(matrix[y][x], range, scale);
       const [r, g, b] = getColor(normalized, palette);
-      const isOverlay = overlay?.[y]?.[x] ?? false;
+      const isOverlay = options.overlay?.[y]?.[x] ?? false;
 
       imageData.data[index] = isOverlay ? Math.round(r * 0.45 + 23 * 0.55) : r;
       imageData.data[index + 1] = isOverlay ? Math.round(g * 0.45 + 139 * 0.55) : g;
@@ -49,26 +58,63 @@ export function drawMatrix(
   context.putImageData(imageData, 0, 0);
 }
 
-function getRange(matrix: Matrix): { min: number; max: number } {
+export function getMatrixRange(matrix: Matrix): ColorRange {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
 
   for (const row of matrix) {
     for (const value of row) {
-      min = Math.min(min, value);
-      max = Math.max(max, value);
+      if (Number.isFinite(value)) {
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      }
     }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return { min: 0, max: 0 };
   }
 
   return { min, max };
 }
 
-function normalize(value: number, min: number, max: number): number {
+export function normalizeColorValue(
+  value: number,
+  range: ColorRange,
+  scale: ColorScale = "linear",
+): number {
+  if (scale === "log") {
+    return clamp(normalizeLogValue(value, range), 0, 1);
+  }
+  return clamp(normalizeLinearValue(value, range), 0, 1);
+}
+
+export function resolveColorRange(matrix: Matrix, range?: ColorRange | null): ColorRange {
+  if (range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.min < range.max) {
+    return range;
+  }
+  return getMatrixRange(matrix);
+}
+
+function normalizeLinearValue(value: number, range: ColorRange): number {
+  const { min, max } = range;
   const region = max - min;
   if (region === 0) {
     return max === 0 ? 0 : 1;
   }
   return (value - min) / region;
+}
+
+function normalizeLogValue(value: number, range: ColorRange): number {
+  const logMin = Math.log10(Math.max(range.min, Number.MIN_VALUE));
+  const logMax = Math.log10(Math.max(range.max, Number.MIN_VALUE));
+  const region = logMax - logMin;
+  if (region === 0) {
+    return 0;
+  }
+
+  const clamped = Math.max(value, range.min, Number.MIN_VALUE);
+  return (Math.log10(clamped) - logMin) / region;
 }
 
 function getColor(value: number, palette: Palette): [number, number, number] {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createTicks,
+  createXAxisTicks,
   formatAxisValue,
   formatTickValue,
   plotLabelOffset,
@@ -185,7 +186,7 @@ function HistogramChart({
 
   const first = histogram.series[0];
   const last = histogram.series[histogram.series.length - 1];
-  const xTicks = createTicks(first.binStart, last.binEnd, 4, logX);
+  const xTicks = createXAxisTicks(first.binStart, last.binEnd, logX);
   const beforeCountTicks = createTicks(0, histogram.beforeMaxCount, 3, false);
   const afterCountTicks = createTicks(0, histogram.afterMaxCount, 3, false);
   const percentTicks = [25, 50, 75, 100];
@@ -371,6 +372,7 @@ function SingleHistogramChart({
           xTicks={xTicks}
           countTicks={countTicks}
           percentTicks={percentTicks}
+          logX={logX}
           scaleX={geometry.scaleX}
           scaleCountY={geometry.scaleCountY}
           scalePercentY={geometry.scalePercentY}
@@ -520,6 +522,7 @@ type HistogramSvgOverlayProps = {
   xTicks: number[];
   countTicks: number[];
   percentTicks: number[];
+  logX: boolean;
   scaleX: (value: number) => number;
   scaleCountY: (value: number) => number;
   scalePercentY: (value: number) => number;
@@ -534,6 +537,7 @@ function HistogramSvgOverlay({
   xTicks,
   countTicks,
   percentTicks,
+  logX,
   scaleX,
   scaleCountY,
   scalePercentY,
@@ -575,9 +579,7 @@ function HistogramSvgOverlay({
         return (
           <g key={`x-${tick}`}>
             <line x1={x} y1={plotBottom} x2={x} y2={plotBottom + 3} stroke="#e2e8f0" />
-            <text x={x} y={height - 8} fill="#e2e8f0" fontSize={8} textAnchor="middle">
-              {formatAxisValue(tick)}
-            </text>
+            <XAxisTickLabel x={x} y={height - 8} value={tick} logX={logX} />
           </g>
         );
       })}
@@ -625,6 +627,36 @@ function HistogramSvgOverlay({
         %
       </text>
     </svg>
+  );
+}
+
+function XAxisTickLabel({
+  x,
+  y,
+  value,
+  logX,
+}: {
+  x: number;
+  y: number;
+  value: number;
+  logX: boolean;
+}) {
+  if (!logX) {
+    return (
+      <text x={x} y={y} fill="#e2e8f0" fontSize={8} textAnchor="middle">
+        {formatAxisValue(value)}
+      </text>
+    );
+  }
+
+  const exponent = Math.round(Math.log10(value));
+  return (
+    <text x={x} y={y} fill="#e2e8f0" fontSize={9} textAnchor="middle">
+      10
+      <tspan dy="-0.45em" fontSize={7}>
+        {exponent}
+      </tspan>
+    </text>
   );
 }
 
