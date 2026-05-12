@@ -6,7 +6,7 @@ import {
   plotLabelOffset,
 } from "../lib/chartGeometry";
 import type { HistogramData, HistogramSeries } from "../lib/histogram";
-import { normalizeHistogramBinWidth } from "../lib/histogramSettings";
+import { normalizeHistogramBinWidth, parseHistogramBinWidth } from "../lib/histogramSettings";
 
 type HistogramPanelProps = {
   histogram: HistogramData | null;
@@ -45,8 +45,8 @@ export function HistogramPanel({
   }, [binWidth, isEditingBinWidth]);
 
   function commitBinWidth(): void {
-    const next = Number(binWidthInput);
-    const normalized = normalizeHistogramBinWidth(next, logX);
+    const next = parseHistogramBinWidth(binWidthInput);
+    const normalized = next === null ? null : normalizeHistogramBinWidth(next, logX);
     setIsEditingBinWidth(false);
 
     if (normalized !== null) {
@@ -90,12 +90,17 @@ export function HistogramPanel({
           className="rounded border border-slate-200 px-2 py-1 text-right tabular-nums"
           type="text"
           inputMode="decimal"
+          spellCheck={false}
           value={binWidthInput}
           onChange={(event) => setBinWidthInput(event.target.value)}
           onFocus={() => setIsEditingBinWidth(true)}
           onBlur={commitBinWidth}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
+              event.currentTarget.blur();
+            } else if (event.key === "Escape") {
+              setIsEditingBinWidth(false);
+              setBinWidthInput(formatBinWidthInput(binWidth));
               event.currentTarget.blur();
             }
           }}
@@ -145,8 +150,6 @@ function HistogramChart({
   const width = 360;
   const height = 128;
   const pad = { top: 24, right: 34, bottom: 28, left: 46 };
-  const plotWidth = width - pad.left - pad.right;
-  const plotHeight = height - pad.top - pad.bottom;
 
   if (!histogram || histogram.series.length === 0) {
     return (
@@ -158,18 +161,9 @@ function HistogramChart({
 
   const first = histogram.series[0];
   const last = histogram.series[histogram.series.length - 1];
-  const minX = logX ? Math.log10(Math.max(first.binStart, Number.MIN_VALUE)) : first.binStart;
-  const maxX = logX ? Math.log10(Math.max(last.binEnd, Number.MIN_VALUE)) : last.binEnd;
-  const scaleX = (value: number) => {
-    const xValue = logX ? Math.log10(Math.max(value, Number.MIN_VALUE)) : value;
-    return pad.left + ((xValue - minX) / Math.max(maxX - minX, Number.MIN_VALUE)) * plotWidth;
-  };
-  const scaleCountY = (value: number) =>
-    pad.top + plotHeight - (value / Math.max(histogram.maxCount, 1)) * plotHeight;
-  const scalePercentY = (value: number) => pad.top + plotHeight - (value / 100) * plotHeight;
   const xTicks = createTicks(first.binStart, last.binEnd, 4, logX);
   const countTicks = createTicks(0, histogram.maxCount, 3, false);
-  const percentTicks = createTicks(0, 100, 3, false);
+  const percentTicks = [25, 50, 75, 100];
 
   return (
     <div className="grid min-h-0 flex-1 grid-rows-2 gap-2">
@@ -185,10 +179,7 @@ function HistogramChart({
         width={width}
         height={height}
         pad={pad}
-        plotHeight={plotHeight}
-        scaleX={scaleX}
-        scaleCountY={scaleCountY}
-        scalePercentY={scalePercentY}
+        logX={logX}
         xTicks={xTicks}
         countTicks={countTicks}
         percentTicks={percentTicks}
@@ -205,10 +196,7 @@ function HistogramChart({
         width={width}
         height={height}
         pad={pad}
-        plotHeight={plotHeight}
-        scaleX={scaleX}
-        scaleCountY={scaleCountY}
-        scalePercentY={scalePercentY}
+        logX={logX}
         xTicks={xTicks}
         countTicks={countTicks}
         percentTicks={percentTicks}
@@ -232,13 +220,17 @@ type SingleHistogramChartProps = {
   width: number;
   height: number;
   pad: { top: number; right: number; bottom: number; left: number };
+  logX: boolean;
+  xTicks: number[];
+  countTicks: number[];
+  percentTicks: number[];
+};
+
+type ChartGeometry = {
   plotHeight: number;
   scaleX: (value: number) => number;
   scaleCountY: (value: number) => number;
   scalePercentY: (value: number) => number;
-  xTicks: number[];
-  countTicks: number[];
-  percentTicks: number[];
 };
 
 function SingleHistogramChart({
@@ -253,15 +245,39 @@ function SingleHistogramChart({
   width,
   height,
   pad,
-  plotHeight,
-  scaleX,
-  scaleCountY,
-  scalePercentY,
+  logX,
   xTicks,
   countTicks,
   percentTicks,
 }: SingleHistogramChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [size, setSize] = useState({ width, height });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+
+    function updateSize(): void {
+      const rect = container?.getBoundingClientRect();
+      if (!rect) {
+        return;
+      }
+      setSize({
+        width: Math.max(rect.width, width),
+        height: Math.max(rect.height, height),
+      });
+    }
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [height, width]);
+
+  const geometry = createChartGeometry(histogram, logX, size.width, size.height, pad);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -269,73 +285,119 @@ function SingleHistogramChart({
       return;
     }
 
-    drawHistogramCanvas(canvas, {
-      countKey,
-      cumulativeKey,
-      barColor,
-      lineColor,
-      histogram,
-      showCount,
-      showCumulative,
-      width,
-      height,
-      pad,
-      plotHeight,
-      scaleX,
-      scaleCountY,
-      scalePercentY,
-    });
+    const draw = () =>
+      drawHistogramCanvas(canvas, {
+        countKey,
+        cumulativeKey,
+        barColor,
+        lineColor,
+        histogram,
+        showCount,
+        showCumulative,
+        width: size.width,
+        height: size.height,
+        pad,
+        plotHeight: geometry.plotHeight,
+        scaleX: geometry.scaleX,
+        scaleCountY: geometry.scaleCountY,
+        scalePercentY: geometry.scalePercentY,
+      });
+
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+
+    return () => observer.disconnect();
   }, [
     barColor,
     countKey,
-    countTicks,
     cumulativeKey,
-    height,
+    geometry.plotHeight,
+    geometry.scaleCountY,
+    geometry.scalePercentY,
+    geometry.scaleX,
     histogram,
     lineColor,
     pad,
-    percentTicks,
-    plotHeight,
-    scaleCountY,
-    scalePercentY,
-    scaleX,
     showCount,
     showCumulative,
-    title,
-    width,
-    xTicks,
+    size.height,
+    size.width,
   ]);
 
   return (
     <div className="relative min-h-0 rounded border border-slate-200 bg-slate-950 p-2">
-      <canvas
-        ref={canvasRef}
-        className="block h-full w-full"
-        width={width}
-        height={height}
-        aria-label={`${title} histogram`}
-      />
-      <HistogramSvgOverlay
-        title={title}
-        width={width}
-        height={height}
-        pad={pad}
-        plotHeight={plotHeight}
-        xTicks={xTicks}
-        countTicks={countTicks}
-        percentTicks={percentTicks}
-        scaleX={scaleX}
-        scaleCountY={scaleCountY}
-        scalePercentY={scalePercentY}
-      />
+      <div ref={containerRef} className="relative h-full w-full">
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 block h-full w-full"
+          aria-label={`${title} histogram`}
+        />
+        <HistogramSvgOverlay
+          title={title}
+          width={size.width}
+          height={size.height}
+          pad={pad}
+          plotHeight={geometry.plotHeight}
+          xTicks={xTicks}
+          countTicks={countTicks}
+          percentTicks={percentTicks}
+          scaleX={geometry.scaleX}
+          scaleCountY={geometry.scaleCountY}
+          scalePercentY={geometry.scalePercentY}
+        />
+      </div>
     </div>
   );
 }
 
-type DrawHistogramOptions = Omit<
-  SingleHistogramChartProps,
-  "title" | "xTicks" | "countTicks" | "percentTicks"
->;
+type DrawHistogramOptions = {
+  countKey: HistogramCountKey;
+  cumulativeKey: HistogramCumulativeKey;
+  barColor: string;
+  lineColor: string;
+  histogram: HistogramData;
+  showCount: boolean;
+  showCumulative: boolean;
+  width: number;
+  height: number;
+  pad: { top: number; right: number; bottom: number; left: number };
+  plotHeight: number;
+  scaleX: (value: number) => number;
+  scaleCountY: (value: number) => number;
+  scalePercentY: (value: number) => number;
+};
+
+function createChartGeometry(
+  histogram: HistogramData,
+  logX: boolean,
+  width: number,
+  height: number,
+  pad: { top: number; right: number; bottom: number; left: number },
+): ChartGeometry {
+  const plotWidth = Math.max(width - pad.left - pad.right, 1);
+  const plotHeight = Math.max(height - pad.top - pad.bottom, 1);
+  const first = histogram.series[0];
+  const last = histogram.series[histogram.series.length - 1];
+  const minX = logX ? Math.log10(Math.max(first.binStart, Number.MIN_VALUE)) : first.binStart;
+  const maxX = logX ? Math.log10(Math.max(last.binEnd, Number.MIN_VALUE)) : last.binEnd;
+  const xRange = Math.max(maxX - minX, Number.MIN_VALUE);
+
+  const scaleX = (value: number) => {
+    const xValue = logX ? Math.log10(Math.max(value, Number.MIN_VALUE)) : value;
+    return pad.left + ((xValue - minX) / xRange) * plotWidth;
+  };
+  const scaleCountY = (value: number) =>
+    pad.top + plotHeight - (value / Math.max(histogram.maxCount, 1)) * plotHeight;
+  const scalePercentY = (value: number) => pad.top + plotHeight - (value / 100) * plotHeight;
+
+  return {
+    plotHeight,
+    scaleX,
+    scaleCountY,
+    scalePercentY,
+  };
+}
 
 function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOptions): void {
   const {
@@ -354,17 +416,15 @@ function drawHistogramCanvas(canvas: HTMLCanvasElement, options: DrawHistogramOp
     scaleCountY,
     scalePercentY,
   } = options;
-  const ratio = clamp(window.devicePixelRatio || 1, 2, 4);
+  const ratio = clamp((window.devicePixelRatio || 1) * 2, 3, 6);
   canvas.width = Math.floor(width * ratio);
   canvas.height = Math.floor(height * ratio);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
   const context = canvas.getContext("2d");
   if (!context) {
     return;
   }
 
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#020617";
   context.fillRect(0, 0, width, height);
@@ -454,11 +514,11 @@ function HistogramSvgOverlay({
 
   return (
     <svg
-      className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+      className="pointer-events-none absolute inset-0 h-full w-full"
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
     >
-      <text x={pad.left} y={12} fill="#e2e8f0" fontSize={9} fontWeight={700}>
+      <text x={pad.left} y={14} fill="#e2e8f0" fontSize={11} fontWeight={700}>
         {title}
       </text>
       {countTicks.map((tick) => {
@@ -474,7 +534,7 @@ function HistogramSvgOverlay({
               strokeDasharray="3 3"
             />
             <line x1={pad.left - 3} y1={y} x2={pad.left} y2={y} stroke="#e2e8f0" />
-            <text x={pad.left - 6} y={y + 3} fill="#e2e8f0" fontSize={8} textAnchor="end">
+            <text x={pad.left - 6} y={y + 3.5} fill="#e2e8f0" fontSize={9} textAnchor="end">
               {formatTickValue(tick)}
             </text>
           </g>
@@ -485,7 +545,7 @@ function HistogramSvgOverlay({
         return (
           <g key={`x-${tick}`}>
             <line x1={x} y1={plotBottom} x2={x} y2={plotBottom + 3} stroke="#e2e8f0" />
-            <text x={x} y={height - 9} fill="#e2e8f0" fontSize={7} textAnchor="middle">
+            <text x={x} y={height - 8} fill="#e2e8f0" fontSize={8} textAnchor="middle">
               {formatAxisValue(tick)}
             </text>
           </g>
@@ -496,7 +556,7 @@ function HistogramSvgOverlay({
         return (
           <g key={`percent-${tick}`}>
             <line x1={plotRight} y1={y} x2={plotRight + 3} y2={y} stroke="#e2e8f0" />
-            <text x={plotRight + 6} y={y + 3} fill="#e2e8f0" fontSize={8}>
+            <text x={plotRight + 6} y={y + 3.5} fill="#e2e8f0" fontSize={9}>
               {formatTickValue(tick)}
             </text>
           </g>
@@ -509,7 +569,7 @@ function HistogramSvgOverlay({
         x={pad.left + plotLabelOffset(width, pad)}
         y={height - 1}
         fill="#e2e8f0"
-        fontSize={8}
+        fontSize={9}
         textAnchor="middle"
       >
         Ω
@@ -518,7 +578,7 @@ function HistogramSvgOverlay({
         x={12}
         y={plotCenterY}
         fill="#e2e8f0"
-        fontSize={8}
+        fontSize={9}
         textAnchor="middle"
         transform={`rotate(-90 12 ${plotCenterY})`}
       >
@@ -528,7 +588,7 @@ function HistogramSvgOverlay({
         x={width - 10}
         y={plotCenterY}
         fill="#e2e8f0"
-        fontSize={8}
+        fontSize={9}
         textAnchor="middle"
         transform={`rotate(90 ${width - 10} ${plotCenterY})`}
       >
