@@ -534,14 +534,14 @@ function App() {
           images: [
             { title: "Before", dataUrl: canvasToDataUrl(beforeCanvasRef.current) },
             { title: "After", dataUrl: canvasToDataUrl(afterCanvasRef.current) },
-            { title: "Filter", dataUrl: canvasToDataUrl(filterCanvasRef.current) },
           ],
         },
         {
-          title: "Masks",
+          title: "Auxiliary maps",
           images: [
             { title: "Reference mask", dataUrl: canvasToDataUrl(refMaskCanvasRef.current) },
             { title: "Correction mask", dataUrl: canvasToDataUrl(correctionMaskCanvasRef.current) },
+            { title: "Filter", dataUrl: canvasToDataUrl(filterCanvasRef.current) },
           ],
         },
         {
@@ -555,8 +555,8 @@ function App() {
   async function createHistogramReportImages(): Promise<ReportImage[]> {
     if (!histogram.histogram) {
       return [
-        { title: "Histogram Before", dataUrl: null },
-        { title: "Histogram After", dataUrl: null },
+        { title: "Before", dataUrl: null },
+        { title: "After", dataUrl: null },
       ];
     }
 
@@ -566,8 +566,8 @@ function App() {
       createHistogramPngBlob(histogram.histogram, "after", options),
     ]);
     return [
-      { title: "Histogram Before", dataUrl: await blobToDataUrl(beforeBlob) },
-      { title: "Histogram After", dataUrl: await blobToDataUrl(afterBlob) },
+      { title: "Before", dataUrl: await blobToDataUrl(beforeBlob) },
+      { title: "After", dataUrl: await blobToDataUrl(afterBlob) },
     ];
   }
 

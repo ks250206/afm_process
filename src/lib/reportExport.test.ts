@@ -13,21 +13,21 @@ describe("report export", () => {
         images: [
           { title: "Before", dataUrl: "data:image/png;base64,before" },
           { title: "After", dataUrl: "data:image/png;base64,after" },
-          { title: "Filter", dataUrl: "data:image/png;base64,filter" },
         ],
       },
       {
-        title: "Masks",
+        title: "Auxiliary maps",
         images: [
           { title: "Reference mask", dataUrl: "data:image/png;base64,ref" },
           { title: "Correction mask", dataUrl: "data:image/png;base64,cor" },
+          { title: "Filter", dataUrl: "data:image/png;base64,filter" },
         ],
       },
       {
         title: "Histograms",
         images: [
-          { title: "Histogram Before", dataUrl: "data:image/png;base64,hist-before" },
-          { title: "Histogram After", dataUrl: "data:image/png;base64,hist-after" },
+          { title: "Before", dataUrl: "data:image/png;base64,hist-before" },
+          { title: "After", dataUrl: "data:image/png;base64,hist-after" },
         ],
       },
     ],
@@ -40,7 +40,7 @@ describe("report export", () => {
     expect(html).toContain("Metrics");
     expect(html).toContain("Settings");
     expect(html).toContain("Processed images");
-    expect(html).toContain("Masks");
+    expect(html).toContain("Auxiliary maps");
     expect(html).toContain("Histograms");
     expect(html).toContain("Shape");
     expect(html).toContain("256 x 256");

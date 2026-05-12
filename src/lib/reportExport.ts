@@ -43,6 +43,7 @@ export function createReportHtml(options: ReportOptions): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(options.title)}</title>
   <style>
+    * { box-sizing: border-box; }
     :root { color-scheme: light; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     body { margin: 0; background: #f5f7f8; color: #0f172a; }
     main { max-width: 1440px; margin: 0 auto; padding: 24px; }
@@ -51,13 +52,13 @@ export function createReportHtml(options: ReportOptions): string {
     h2 { margin: 0 0 10px; font-size: 17px; }
     h3 { margin: 0 0 8px; font-size: 14px; }
     .meta { margin-top: 4px; color: #64748b; font-size: 13px; }
-    .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
-    aside { display: grid; gap: 14px; }
-    .content { display: grid; gap: 18px; }
-    .group { border: 1px solid #dbe3ec; border-radius: 8px; background: #fff; padding: 14px; }
-    .image-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+    .layout { display: grid; grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); column-gap: 32px; row-gap: 18px; align-items: start; }
+    aside { display: grid; min-width: 0; gap: 14px; }
+    .content { display: grid; min-width: 0; gap: 18px; }
+    .group { min-width: 0; border: 1px solid #dbe3ec; border-radius: 8px; background: #fff; padding: 14px; }
+    .image-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
     .card { border: 1px solid #dbe3ec; border-radius: 8px; background: #fff; padding: 14px; }
-    .image-card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; }
+    .image-card { min-width: 0; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; }
     .card img { display: block; width: 100%; height: auto; background: #111827; border-radius: 4px; }
     .image-card img { display: block; width: 100%; height: auto; background: #111827; border-radius: 4px; }
     .empty { display: grid; min-height: 160px; place-items: center; background: #111827; color: #94a3b8; border-radius: 4px; }
@@ -152,8 +153,8 @@ export function createScreenHtml(options: ReportOptions): string {
           <section class="panel span-2">
             <h2>Histogram</h2>
             <div class="hist-grid">
-              ${renderImageCard(findImage(options, "Histogram Before"))}
-              ${renderImageCard(findImage(options, "Histogram After"))}
+              ${renderImageCard(findImageInGroup(options, "Histograms", "Before"))}
+              ${renderImageCard(findImageInGroup(options, "Histograms", "After"))}
             </div>
           </section>
         </div>
@@ -211,6 +212,12 @@ function findImage(options: ReportOptions, title: string): ReportImage {
     }
   }
   return { title, dataUrl: null };
+}
+
+function findImageInGroup(options: ReportOptions, groupTitle: string, title: string): ReportImage {
+  const group = options.imageGroups.find((item) => item.title === groupTitle);
+  const image = group?.images.find((item) => item.title === title);
+  return image ?? { title, dataUrl: null };
 }
 
 function escapeHtml(value: string): string {
