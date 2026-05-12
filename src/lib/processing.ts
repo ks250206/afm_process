@@ -1,5 +1,7 @@
 import type { ImageStats, Mask, Matrix } from "./types";
 
+export type ProcessingScale = "linear" | "log";
+
 export function createFilter(correctionMask: Mask, refMask: Mask, image: Matrix): Matrix {
   const refAverage = getMaskedAverage(refMask, image, "ref");
   const rows = image.length;
@@ -24,6 +26,50 @@ export function createFilter(correctionMask: Mask, refMask: Mask, image: Matrix)
 
 export function applyFilter(image: Matrix, filter: Matrix): Matrix {
   return image.map((row, y) => row.map((value, x) => value + filter[y][x]));
+}
+
+export function processImage(
+  correctionMask: Mask,
+  refMask: Mask,
+  image: Matrix,
+  scale: ProcessingScale = "linear",
+): { filter: Matrix; after: Matrix } {
+  if (scale === "linear") {
+    const filter = createFilter(correctionMask, refMask, image);
+    return { filter, after: applyFilter(image, filter) };
+  }
+
+  const positiveFloor = getPositiveFloor(image);
+  if (positiveFloor === null) {
+    throw new Error("Log filter requires at least one positive finite image value.");
+  }
+
+  const logImage = logTransform(image, positiveFloor);
+  const filter = createFilter(correctionMask, refMask, logImage);
+  return { filter, after: applyLogFilter(logImage, filter) };
+}
+
+export function logTransform(image: Matrix, positiveFloor: number): Matrix {
+  return image.map((row) =>
+    row.map((value) => Math.log10(Math.max(value, positiveFloor, Number.MIN_VALUE))),
+  );
+}
+
+function applyLogFilter(logImage: Matrix, filter: Matrix): Matrix {
+  return logImage.map((row, y) => row.map((value, x) => 10 ** (value + filter[y][x])));
+}
+
+function getPositiveFloor(image: Matrix): number | null {
+  let floor = Number.POSITIVE_INFINITY;
+  for (const row of image) {
+    for (const value of row) {
+      if (Number.isFinite(value) && value > 0) {
+        floor = Math.min(floor, value);
+      }
+    }
+  }
+
+  return Number.isFinite(floor) ? floor : null;
 }
 
 export function getStats(image: Matrix): ImageStats {

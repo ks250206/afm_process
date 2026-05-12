@@ -29,7 +29,7 @@ import {
   regionsFromMask,
   serializeMask,
 } from "./lib/masks";
-import { applyFilter, createFilter, getStats } from "./lib/processing";
+import { getStats, processImage } from "./lib/processing";
 import type { DragOperation, MaskMode, MaskRegion, Matrix, Point, Rect } from "./lib/types";
 
 function App() {
@@ -91,13 +91,17 @@ function App() {
     }
 
     try {
-      const filter = createFilter(correctionMask, refMask, image);
-      const after = applyFilter(image, filter);
+      const { filter, after } = processImage(
+        correctionMask,
+        refMask,
+        image,
+        beforeColorScale === "log" ? "log" : "linear",
+      );
       return { filter, after, error: null };
     } catch (processingError) {
       return { filter: null, after: null, error: getErrorMessage(processingError) };
     }
-  }, [image, correctionMask, refMask]);
+  }, [beforeColorScale, image, correctionMask, refMask]);
 
   const stats = useMemo(() => (image ? getStats(image) : null), [image]);
   const histogram = useHistogramWorker(
