@@ -26,13 +26,7 @@ body {
 button,
 input,
 select {
-  font: inherit;
-}
-
-@layer components {
-  .buttonLike {
-    @apply rounded border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50;
-  }
+  font-family: inherit;
 }
 
 @layer utilities {

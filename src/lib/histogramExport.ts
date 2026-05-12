@@ -1,4 +1,9 @@
-import { createTicks, createXAxisTicks, formatAxisValue, formatTickValue } from "./chartGeometry";
+import {
+  createCountAxis,
+  createXAxisTicks,
+  formatAxisValue,
+  formatTickValue,
+} from "./chartGeometry";
 import type { ColorRange } from "./colorMap";
 import type { HistogramData, HistogramSeries } from "./histogram";
 
@@ -91,11 +96,11 @@ function drawHistogramExport(
   }
 
   const xRange = resolveHistogramRange(options.xRange, first.binStart, last.binEnd, options.logX);
-  const countMax = kind === "before" ? histogram.beforeMaxCount : histogram.afterMaxCount;
-  const countTicks = createCountTicks(countMax, options.logCountY);
+  const dataCountMax = kind === "before" ? histogram.beforeMaxCount : histogram.afterMaxCount;
+  const countAxis = createCountAxis(dataCountMax, options.logCountY);
   const percentTicks = [25, 50, 75, 100];
   const xTicks = createXAxisTicks(xRange.min, xRange.max, options.logX);
-  const geometry = createGeometry(countMax, options.logX, options.logCountY, xRange);
+  const geometry = createGeometry(countAxis.max, options.logX, options.logCountY, xRange);
   const countKey = kind === "before" ? "before" : "after";
   const cumulativeKey = kind === "before" ? "beforeCumulative" : "afterCumulative";
   const barColor = kind === "before" ? "rgba(96,165,250,0.68)" : "rgba(45,212,191,0.72)";
@@ -117,7 +122,7 @@ function drawHistogramExport(
   }
   context.restore();
 
-  drawAxes(context, kind === "before" ? "Before" : "After", xTicks, countTicks, percentTicks, {
+  drawAxes(context, kind === "before" ? "Before" : "After", xTicks, countAxis.ticks, percentTicks, {
     ...geometry,
     logX: options.logX,
     logCountY: options.logCountY,
@@ -282,22 +287,6 @@ function createGeometry(
       : (value) => PAD.top + plotHeight - (value / Math.max(countMax, 1)) * plotHeight,
     scalePercentY: (value) => PAD.top + plotHeight - (value / 100) * plotHeight,
   };
-}
-
-function createCountTicks(countMax: number, logCountY: boolean): number[] {
-  if (!logCountY) {
-    return createTicks(0, countMax, 3, false);
-  }
-  if (countMax <= 1) {
-    return [1];
-  }
-  const maxExponent = Math.floor(Math.log10(countMax));
-  const ticks = Array.from({ length: maxExponent + 1 }, (_, index) => 10 ** index);
-  const last = ticks.at(-1) ?? 1;
-  if (countMax > last) {
-    ticks.push(countMax);
-  }
-  return ticks;
 }
 
 function resolveHistogramRange(

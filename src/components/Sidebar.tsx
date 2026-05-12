@@ -1,6 +1,11 @@
 import type { ChangeEvent, ReactNode } from "react";
 import type { ImageStats, MaskMode } from "../lib/types";
 
+const sidebarButtonClass =
+  "rounded border border-slate-200 bg-white px-3 py-2 text-xs font-medium leading-tight text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+const exportButtonClass =
+  "rounded border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium leading-tight text-slate-700 hover:bg-slate-50 disabled:text-slate-400 disabled:opacity-60";
+
 type SidebarProps = {
   stats: ImageStats | null;
   csvFileName: string | null;
@@ -27,6 +32,7 @@ type SidebarProps = {
   onDownloadHitachiCsv: () => void;
   onDownloadHistogramCsv: () => void;
   onDownloadHistogramPngs: () => void;
+  onDownloadScreenHtml: () => void;
   onDownloadReportHtml: () => void;
 };
 
@@ -56,6 +62,7 @@ export function Sidebar({
   onDownloadHitachiCsv,
   onDownloadHistogramCsv,
   onDownloadHistogramPngs,
+  onDownloadScreenHtml,
   onDownloadReportHtml,
 }: SidebarProps) {
   return (
@@ -67,11 +74,11 @@ export function Sidebar({
 
       <section className="flex flex-col gap-3">
         <PanelTitle title="Files" />
-        <label className="buttonLike">
+        <label className={sidebarButtonClass}>
           Load AFM CSV
           <input className="sr-only" type="file" accept=".csv,text/csv" onChange={onCsvUpload} />
         </label>
-        <label className="buttonLike">
+        <label className={sidebarButtonClass}>
           Import mask
           <input
             className="sr-only"
@@ -102,7 +109,7 @@ export function Sidebar({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <button
-            className="buttonLike"
+            className={sidebarButtonClass}
             type="button"
             onClick={onUndo}
             disabled={historyLength === 0}
@@ -110,7 +117,7 @@ export function Sidebar({
             Undo
           </button>
           <button
-            className="buttonLike"
+            className={sidebarButtonClass}
             type="button"
             onClick={onClearActiveMask}
             disabled={!hasImage}
@@ -119,7 +126,7 @@ export function Sidebar({
           </button>
         </div>
         <button
-          className="buttonLike"
+          className={sidebarButtonClass}
           type="button"
           onClick={onDeleteSelected}
           disabled={!hasSelectedRegion}
@@ -152,7 +159,7 @@ export function Sidebar({
         <PanelTitle title="Export" />
         <ExportGroup title="After">
           <button
-            className="buttonLike"
+            className={exportButtonClass}
             type="button"
             onClick={onDownloadPng}
             disabled={!hasProcessedImage}
@@ -160,40 +167,48 @@ export function Sidebar({
             After PNG
           </button>
           <button
-            className="buttonLike"
+            className={exportButtonClass}
             type="button"
             onClick={onDownloadHitachiCsv}
             disabled={!hasProcessedImage || !hasCsvDocument}
           >
-            Hitachi CSV
+            AFM CSV
           </button>
         </ExportGroup>
         <ExportGroup title="Histogram">
           <button
-            className="buttonLike"
+            className={exportButtonClass}
             type="button"
             onClick={onDownloadHistogramCsv}
             disabled={!hasHistogram}
           >
-            Histogram CSV
+            CSV
           </button>
           <button
-            className="buttonLike"
+            className={exportButtonClass}
             type="button"
             onClick={onDownloadHistogramPngs}
             disabled={!hasHistogram}
           >
-            Histogram PNGs
+            PNGs
           </button>
         </ExportGroup>
-        <ExportGroup title="Report" columns={1}>
+        <ExportGroup title="HTML">
           <button
-            className="buttonLike"
+            className={exportButtonClass}
+            type="button"
+            onClick={onDownloadScreenHtml}
+            disabled={!hasImage}
+          >
+            Screen
+          </button>
+          <button
+            className={exportButtonClass}
             type="button"
             onClick={onDownloadReportHtml}
             disabled={!hasImage}
           >
-            Report HTML
+            Report
           </button>
         </ExportGroup>
       </section>
@@ -227,7 +242,7 @@ export function Sidebar({
 
 function PanelTitle({ title }: { title: string }) {
   return (
-    <h2 className="border-t border-slate-100 pt-3 text-sm font-semibold text-slate-950 first:border-t-0 first:pt-0">
+    <h2 className="border-t border-slate-100 pt-3 text-base font-semibold text-slate-950 first:border-t-0 first:pt-0">
       {title}
     </h2>
   );
@@ -243,30 +258,30 @@ function ExportGroup({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded border border-slate-200 bg-slate-50 p-2">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+    <div>
+      <p className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</p>
       <div className={columns === 2 ? "grid grid-cols-2 gap-2" : "grid gap-2"}>{children}</div>
     </div>
   );
 }
 
 function maskModeButtonClass(mode: MaskMode, active: boolean): string {
-  const base = "rounded border px-3 py-2 text-sm font-medium disabled:opacity-50";
+  const base = "rounded border px-3 py-2 text-xs font-medium leading-tight disabled:opacity-50";
   if (mode === "ref") {
     return active
-      ? `${base} border-blue-700 bg-blue-700 text-white`
-      : `${base} border-blue-200 bg-white text-blue-800 hover:bg-blue-50`;
+      ? `${base} border-blue-800 bg-blue-800 text-white`
+      : `${base} border-blue-300 bg-white text-blue-900 hover:bg-blue-50`;
   }
 
   return active
-    ? `${base} border-teal-700 bg-teal-700 text-white`
-    : `${base} border-teal-200 bg-white text-teal-800 hover:bg-teal-50`;
+    ? `${base} border-emerald-800 bg-emerald-800 text-white`
+    : `${base} border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-50`;
 }
 
 function maskActionClass(mode: MaskMode): string {
   const color =
     mode === "ref"
-      ? "border-blue-200 text-blue-800 hover:bg-blue-50"
-      : "border-teal-200 text-teal-800 hover:bg-teal-50";
-  return `rounded border bg-white px-3 py-2 text-sm font-medium disabled:opacity-50 ${color}`;
+      ? "border-blue-300 text-blue-900 hover:bg-blue-50"
+      : "border-emerald-300 text-emerald-900 hover:bg-emerald-50";
+  return `rounded border bg-white px-3 py-2 text-xs font-medium leading-tight disabled:opacity-50 ${color}`;
 }

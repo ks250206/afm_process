@@ -20,21 +20,21 @@ export function getMaskColors(
   if (mode === "correction") {
     return {
       fill: selected
-        ? "rgba(20, 184, 166, 0.36)"
+        ? "rgba(6, 95, 70, 0.34)"
         : active
-          ? "rgba(20, 184, 166, 0.28)"
-          : "rgba(20, 184, 166, 0.12)",
-      stroke: selected || active ? "#0f766e" : "#5eead4",
+          ? "rgba(6, 95, 70, 0.26)"
+          : "rgba(6, 95, 70, 0.12)",
+      stroke: selected || active ? "#065f46" : "#2f6f5d",
     };
   }
 
   return {
     fill: selected
-      ? "rgba(59, 130, 246, 0.34)"
+      ? "rgba(30, 64, 175, 0.32)"
       : active
-        ? "rgba(59, 130, 246, 0.26)"
-        : "rgba(59, 130, 246, 0.14)",
-    stroke: selected || active ? "#1d4ed8" : "#60a5fa",
+        ? "rgba(30, 64, 175, 0.24)"
+        : "rgba(30, 64, 175, 0.12)",
+    stroke: selected || active ? "#1e40af" : "#64748b",
   };
 }
 

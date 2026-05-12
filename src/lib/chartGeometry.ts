@@ -46,6 +46,30 @@ export function createXAxisTicks(min: number, max: number, logScale: boolean): n
   return logScale ? createLogPowerTicks(min, max) : createNiceLinearTicks(min, max, 4);
 }
 
+export function createCountAxis(max: number, logScale: boolean): { max: number; ticks: number[] } {
+  if (max <= 1) {
+    return { max: 1, ticks: logScale ? [1] : [0, 1] };
+  }
+
+  if (logScale) {
+    const axisMax = 10 ** Math.ceil(Math.log10(max));
+    const exponentMax = Math.round(Math.log10(axisMax));
+    return {
+      max: axisMax,
+      ticks: Array.from({ length: exponentMax + 1 }, (_, index) => 10 ** index),
+    };
+  }
+
+  const interval = niceInterval(max / 3);
+  const axisMax = normalizeTickValue(Math.ceil(max / interval) * interval);
+  const ticks: number[] = [];
+  for (let value = 0; value <= axisMax + interval * 1e-9; value += interval) {
+    ticks.push(normalizeTickValue(value));
+  }
+
+  return { max: axisMax, ticks };
+}
+
 function createLogPowerTicks(min: number, max: number): number[] {
   const minExponent = Math.ceil(Math.log10(Math.max(min, Number.MIN_VALUE)));
   const maxExponent = Math.floor(Math.log10(Math.max(max, Number.MIN_VALUE)));

@@ -35,7 +35,14 @@ import {
   serializeMask,
 } from "./lib/masks";
 import { getStats, processImage } from "./lib/processing";
-import { createReportHtml, formatRange, formatScale, type ReportImage } from "./lib/reportExport";
+import {
+  createReportHtml,
+  createScreenHtml,
+  formatRange,
+  formatScale,
+  type ReportImage,
+  type ReportOptions,
+} from "./lib/reportExport";
 import type { DragOperation, MaskMode, MaskRegion, Matrix, Point, Rect } from "./lib/types";
 
 function App() {
@@ -471,52 +478,78 @@ function App() {
     }
   }
 
+  async function downloadScreenHtml(): Promise<void> {
+    try {
+      const html = createScreenHtml(await createReportOptions("afmProcess Screen"));
+      downloadText("afm_screen.html", html, "text/html;charset=utf-8");
+    } catch (reportError) {
+      setError(getErrorMessage(reportError));
+    }
+  }
+
   async function downloadReportHtml(): Promise<void> {
     try {
-      const histogramImages = await createHistogramReportImages();
-      const html = createReportHtml({
-        title: "afmProcess Report",
-        generatedAt: new Date().toISOString(),
-        metrics: [
-          { label: "CSV file", value: csvFileName ?? "-" },
-          { label: "Shape", value: stats ? `${stats.rows} x ${stats.cols}` : "-" },
-          { label: "Input min", value: stats ? stats.min.toExponential(3) : "-" },
-          { label: "Input max", value: stats ? stats.max.toExponential(3) : "-" },
-          { label: "Reference px", value: refCount },
-          { label: "Correction px", value: correctionCount },
-          { label: "Reference masks", value: refRegions.length },
-          { label: "Correction masks", value: correctionRegions.length },
-        ],
-        settings: [
-          { label: "Before range", value: formatRange(beforeColorRange) },
-          { label: "Before scale", value: formatScale(beforeColorScale) },
-          { label: "After range", value: formatRange(afterColorRange) },
-          { label: "After scale", value: formatScale(afterColorScale) },
-          { label: "Filter range", value: formatRange(filterColorRange) },
-          { label: "Filter scale", value: formatScale(filterColorScale) },
-          { label: "Histogram x range", value: formatRange(histogramXRange) },
-          { label: "Histogram x scale", value: histogramLogX ? "log" : "linear" },
-          { label: "Histogram count y scale", value: histogramLogCountY ? "log" : "linear" },
-          {
-            label: "Histogram binning",
-            value: histogramLogX
-              ? `${histogramPointsPerDecade} points / decade`
-              : histogramBinWidth.toExponential(2),
-          },
-        ],
-        images: [
-          { title: "Before", dataUrl: canvasToDataUrl(beforeCanvasRef.current) },
-          { title: "After", dataUrl: canvasToDataUrl(afterCanvasRef.current) },
-          { title: "Filter", dataUrl: canvasToDataUrl(filterCanvasRef.current) },
-          { title: "Reference mask", dataUrl: canvasToDataUrl(refMaskCanvasRef.current) },
-          { title: "Correction mask", dataUrl: canvasToDataUrl(correctionMaskCanvasRef.current) },
-          ...histogramImages,
-        ],
-      });
+      const html = createReportHtml(await createReportOptions("afmProcess Report"));
       downloadText("afm_report.html", html, "text/html;charset=utf-8");
     } catch (reportError) {
       setError(getErrorMessage(reportError));
     }
+  }
+
+  async function createReportOptions(title: string): Promise<ReportOptions> {
+    const histogramImages = await createHistogramReportImages();
+    return {
+      title,
+      generatedAt: new Date().toISOString(),
+      metrics: [
+        { label: "CSV file", value: csvFileName ?? "-" },
+        { label: "Shape", value: stats ? `${stats.rows} x ${stats.cols}` : "-" },
+        { label: "Input min", value: stats ? stats.min.toExponential(3) : "-" },
+        { label: "Input max", value: stats ? stats.max.toExponential(3) : "-" },
+        { label: "Reference px", value: refCount },
+        { label: "Correction px", value: correctionCount },
+        { label: "Reference masks", value: refRegions.length },
+        { label: "Correction masks", value: correctionRegions.length },
+      ],
+      settings: [
+        { label: "Before range", value: formatRange(beforeColorRange) },
+        { label: "Before scale", value: formatScale(beforeColorScale) },
+        { label: "After range", value: formatRange(afterColorRange) },
+        { label: "After scale", value: formatScale(afterColorScale) },
+        { label: "Filter range", value: formatRange(filterColorRange) },
+        { label: "Filter scale", value: formatScale(filterColorScale) },
+        { label: "Histogram x range", value: formatRange(histogramXRange) },
+        { label: "Histogram x scale", value: histogramLogX ? "log" : "linear" },
+        { label: "Histogram count y scale", value: histogramLogCountY ? "log" : "linear" },
+        {
+          label: "Histogram binning",
+          value: histogramLogX
+            ? `${histogramPointsPerDecade} points / decade`
+            : histogramBinWidth.toExponential(2),
+        },
+      ],
+      imageGroups: [
+        {
+          title: "Processed images",
+          images: [
+            { title: "Before", dataUrl: canvasToDataUrl(beforeCanvasRef.current) },
+            { title: "After", dataUrl: canvasToDataUrl(afterCanvasRef.current) },
+            { title: "Filter", dataUrl: canvasToDataUrl(filterCanvasRef.current) },
+          ],
+        },
+        {
+          title: "Masks",
+          images: [
+            { title: "Reference mask", dataUrl: canvasToDataUrl(refMaskCanvasRef.current) },
+            { title: "Correction mask", dataUrl: canvasToDataUrl(correctionMaskCanvasRef.current) },
+          ],
+        },
+        {
+          title: "Histograms",
+          images: histogramImages,
+        },
+      ],
+    };
   }
 
   async function createHistogramReportImages(): Promise<ReportImage[]> {
@@ -656,6 +689,7 @@ function App() {
           onDownloadHitachiCsv={downloadHitachiCsv}
           onDownloadHistogramCsv={downloadHistogramCsv}
           onDownloadHistogramPngs={downloadHistogramPngs}
+          onDownloadScreenHtml={downloadScreenHtml}
           onDownloadReportHtml={downloadReportHtml}
         />
 
@@ -768,7 +802,7 @@ function Toast({ message }: { message: string | null }) {
   }
 
   return (
-    <div className="pointer-events-none fixed top-4 left-1/2 z-50 max-w-md -translate-x-1/2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-2xl">
+    <div className="pointer-events-none fixed top-4 right-4 z-50 max-w-md rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 shadow-2xl">
       {message}
     </div>
   );
