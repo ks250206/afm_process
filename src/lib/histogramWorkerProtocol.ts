@@ -6,6 +6,7 @@ export type HistogramWorkerRequest = {
   beforeBuffer: ArrayBufferLike;
   afterBuffer: ArrayBufferLike;
   binWidth: number;
+  pointsPerDecade: number;
   logX: boolean;
 };
 

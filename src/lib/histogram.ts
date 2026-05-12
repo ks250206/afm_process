@@ -10,7 +10,8 @@ export type HistogramSeries = {
 };
 
 export type HistogramData = {
-  maxCount: number;
+  beforeMaxCount: number;
+  afterMaxCount: number;
   series: HistogramSeries[];
 };
 
@@ -18,12 +19,14 @@ export function createHistogramData(
   before: Matrix,
   after: Matrix,
   binWidth: number,
+  pointsPerDecade: number,
   useLogX: boolean,
 ): HistogramData {
   return createHistogramDataFromValues(
     matrixToFiniteValues(before),
     matrixToFiniteValues(after),
     binWidth,
+    pointsPerDecade,
     useLogX,
   );
 }
@@ -32,20 +35,22 @@ export function createHistogramDataFromValues(
   beforeInput: ArrayLike<number>,
   afterInput: ArrayLike<number>,
   binWidth: number,
+  pointsPerDecade: number,
   useLogX: boolean,
 ): HistogramData {
   const beforeValues = finiteValues(beforeInput);
   const afterValues = finiteValues(afterInput);
   const totalLength = beforeValues.length + afterValues.length;
 
-  if (totalLength === 0 || binWidth <= 0) {
-    return { maxCount: 0, series: [] };
+  if (totalLength === 0 || binWidth <= 0 || pointsPerDecade <= 0) {
+    return { beforeMaxCount: 0, afterMaxCount: 0, series: [] };
   }
 
   const { min, max } = getCombinedRange(beforeValues, afterValues);
   if (max <= min) {
     return {
-      maxCount: totalLength,
+      beforeMaxCount: beforeValues.length,
+      afterMaxCount: afterValues.length,
       series: [
         {
           binStart: min,
@@ -60,7 +65,7 @@ export function createHistogramDataFromValues(
   }
 
   const bins = useLogX
-    ? createLogBins(beforeValues, afterValues, binWidth)
+    ? createLogBins(beforeValues, afterValues, binWidth, pointsPerDecade)
     : createLinearBins(min, max, binWidth);
   const beforeCounts = countBins(beforeValues, bins);
   const afterCounts = countBins(afterValues, bins);
@@ -70,7 +75,8 @@ export function createHistogramDataFromValues(
   let afterRunning = 0;
 
   return {
-    maxCount: Math.max(getMax(beforeCounts), getMax(afterCounts), 1),
+    beforeMaxCount: Math.max(getMax(beforeCounts), 1),
+    afterMaxCount: Math.max(getMax(afterCounts), 1),
     series: bins.slice(0, -1).map((binStart, index) => {
       beforeRunning += beforeCounts[index];
       afterRunning += afterCounts[index];
@@ -116,22 +122,26 @@ function createLinearBins(min: number, max: number, binWidth: number): number[] 
   return Array.from({ length: count + 1 }, (_, index) => start + index * binWidth);
 }
 
-function createLogBins(beforeValues: number[], afterValues: number[], binWidth: number): number[] {
+function createLogBins(
+  beforeValues: number[],
+  afterValues: number[],
+  fallbackBinWidth: number,
+  pointsPerDecade: number,
+): number[] {
   const positiveBefore = beforeValues.filter((value) => value > 0);
   const positiveAfter = afterValues.filter((value) => value > 0);
   if (positiveBefore.length + positiveAfter.length === 0) {
     const { min, max } = getCombinedRange(beforeValues, afterValues);
-    return createLinearBins(min, max, binWidth);
+    return createLinearBins(min, max, fallbackBinWidth);
   }
 
-  const logBinWidth = Math.max(Math.log10(binWidth), Number.MIN_VALUE);
   const { min, max } = getCombinedRange(positiveBefore, positiveAfter);
   const minLog = Math.log10(min);
   const maxLog = Math.log10(max);
-  const start = Math.floor(minLog / logBinWidth) * logBinWidth;
-  const end = Math.ceil(maxLog / logBinWidth) * logBinWidth;
-  const count = Math.max(1, Math.ceil((end - start) / logBinWidth));
-  return Array.from({ length: count + 1 }, (_, index) => 10 ** (start + index * logBinWidth));
+  const start = Math.floor(minLog * pointsPerDecade) / pointsPerDecade;
+  const end = Math.ceil(maxLog * pointsPerDecade) / pointsPerDecade;
+  const count = Math.max(1, Math.ceil((end - start) * pointsPerDecade));
+  return Array.from({ length: count + 1 }, (_, index) => 10 ** (start + index / pointsPerDecade));
 }
 
 function getCombinedRange(first: number[], second: number[]): { min: number; max: number } {

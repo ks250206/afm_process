@@ -17,6 +17,7 @@ export function useHistogramWorker(
   before: Matrix | null,
   after: Matrix | null,
   binWidth: number,
+  pointsPerDecade: number,
   logX: boolean,
 ): HistogramWorkerState {
   const workerRef = useRef<Worker | null>(null);
@@ -86,11 +87,12 @@ export function useHistogramWorker(
       beforeBuffer: beforeValues.buffer,
       afterBuffer: afterValues.buffer,
       binWidth,
+      pointsPerDecade,
       logX,
     };
 
     worker.postMessage(message, [beforeValues.buffer, afterValues.buffer] as Transferable[]);
-  }, [after, before, binWidth, logX]);
+  }, [after, before, binWidth, logX, pointsPerDecade]);
 
   return state;
 }

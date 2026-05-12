@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeHistogramBinWidth, parseHistogramBinWidth } from "./histogramSettings";
+import {
+  normalizeHistogramBinWidth,
+  parseHistogramBinWidth,
+  parseHistogramPointsPerDecade,
+} from "./histogramSettings";
 
 describe("histogram settings", () => {
   it("parses decimal and scientific bin width input", () => {
@@ -16,13 +20,19 @@ describe("histogram settings", () => {
   });
 
   it("allows small positive linear bin widths", () => {
-    expect(normalizeHistogramBinWidth(0.1, false)).toBe(0.1);
-    expect(normalizeHistogramBinWidth(1, false)).toBe(1);
-    expect(normalizeHistogramBinWidth(0, false)).toBeNull();
+    expect(normalizeHistogramBinWidth(0.1)).toBe(0.1);
+    expect(normalizeHistogramBinWidth(1)).toBe(1);
+    expect(normalizeHistogramBinWidth(0)).toBeNull();
   });
 
-  it("keeps valid log-scale bin input above one", () => {
-    expect(normalizeHistogramBinWidth(2, true)).toBe(2);
-    expect(normalizeHistogramBinWidth(1, true)).toBeNull();
+  it("parses log-scale points per decade as positive integers only", () => {
+    expect(parseHistogramPointsPerDecade("1")).toBe(1);
+    expect(parseHistogramPointsPerDecade("10")).toBe(10);
+    expect(parseHistogramPointsPerDecade("20")).toBe(20);
+    expect(parseHistogramPointsPerDecade("0")).toBeNull();
+    expect(parseHistogramPointsPerDecade("0.1")).toBeNull();
+    expect(parseHistogramPointsPerDecade("1.0E+0")).toBeNull();
+    expect(parseHistogramPointsPerDecade("0.5E+1")).toBeNull();
+    expect(parseHistogramPointsPerDecade("abc")).toBeNull();
   });
 });

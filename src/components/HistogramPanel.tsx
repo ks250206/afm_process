@@ -6,7 +6,11 @@ import {
   plotLabelOffset,
 } from "../lib/chartGeometry";
 import type { HistogramData, HistogramSeries } from "../lib/histogram";
-import { normalizeHistogramBinWidth, parseHistogramBinWidth } from "../lib/histogramSettings";
+import {
+  normalizeHistogramBinWidth,
+  parseHistogramBinWidth,
+  parseHistogramPointsPerDecade,
+} from "../lib/histogramSettings";
 
 type HistogramPanelProps = {
   histogram: HistogramData | null;
@@ -14,6 +18,8 @@ type HistogramPanelProps = {
   histogramError: string | null;
   binWidth: number;
   onBinWidthChange: (value: number) => void;
+  pointsPerDecade: number;
+  onPointsPerDecadeChange: (value: number) => void;
   showCount: boolean;
   onShowCountChange: (value: boolean) => void;
   showCumulative: boolean;
@@ -28,6 +34,8 @@ export function HistogramPanel({
   histogramError,
   binWidth,
   onBinWidthChange,
+  pointsPerDecade,
+  onPointsPerDecadeChange,
   showCount,
   onShowCountChange,
   showCumulative,
@@ -35,27 +43,43 @@ export function HistogramPanel({
   logX,
   onLogXChange,
 }: HistogramPanelProps) {
-  const [binWidthInput, setBinWidthInput] = useState(() => formatBinWidthInput(binWidth));
-  const [isEditingBinWidth, setIsEditingBinWidth] = useState(false);
+  const [binInput, setBinInput] = useState(() =>
+    formatHistogramBinInput(logX, binWidth, pointsPerDecade),
+  );
+  const [isEditingBin, setIsEditingBin] = useState(false);
 
   useEffect(() => {
-    if (!isEditingBinWidth) {
-      setBinWidthInput(formatBinWidthInput(binWidth));
+    if (!isEditingBin) {
+      setBinInput(formatHistogramBinInput(logX, binWidth, pointsPerDecade));
     }
-  }, [binWidth, isEditingBinWidth]);
+  }, [binWidth, isEditingBin, logX, pointsPerDecade]);
 
-  function commitBinWidth(): void {
-    const next = parseHistogramBinWidth(binWidthInput);
-    const normalized = next === null ? null : normalizeHistogramBinWidth(next, logX);
-    setIsEditingBinWidth(false);
+  function commitBinInput(): void {
+    setIsEditingBin(false);
 
+    if (logX) {
+      const next = parseHistogramPointsPerDecade(binInput);
+      if (next !== null) {
+        onPointsPerDecadeChange(next);
+        setBinInput(String(next));
+      } else {
+        setBinInput(String(pointsPerDecade));
+      }
+      return;
+    }
+
+    const next = parseHistogramBinWidth(binInput);
+    const normalized = next === null ? null : normalizeHistogramBinWidth(next);
     if (normalized !== null) {
       onBinWidthChange(normalized);
-      setBinWidthInput(formatBinWidthInput(normalized));
-    } else {
-      setBinWidthInput(formatBinWidthInput(binWidth));
+      setBinInput(formatBinWidthInput(normalized));
+      return;
     }
+
+    setBinInput(formatBinWidthInput(binWidth));
   }
+
+  const binLabel = logX ? "Points / decade" : "Bin width";
 
   return (
     <article className="flex min-h-0 min-w-0 flex-col rounded border border-slate-200 bg-white p-3">
@@ -82,25 +106,25 @@ export function HistogramPanel({
       </div>
       {histogramError ? <p className="mt-2 text-xs text-red-600">{histogramError}</p> : null}
       <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs">
-        <label className="text-slate-600" htmlFor="histogram-bin-width">
-          Bin width
+        <label className="text-slate-600" htmlFor="histogram-bin-setting">
+          {binLabel}
         </label>
         <input
-          id="histogram-bin-width"
+          id="histogram-bin-setting"
           className="rounded border border-slate-200 px-2 py-1 text-right tabular-nums"
           type="text"
-          inputMode="decimal"
+          inputMode={logX ? "numeric" : "decimal"}
           spellCheck={false}
-          value={binWidthInput}
-          onChange={(event) => setBinWidthInput(event.target.value)}
-          onFocus={() => setIsEditingBinWidth(true)}
-          onBlur={commitBinWidth}
+          value={binInput}
+          onChange={(event) => setBinInput(event.target.value)}
+          onFocus={() => setIsEditingBin(true)}
+          onBlur={commitBinInput}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.currentTarget.blur();
             } else if (event.key === "Escape") {
-              setIsEditingBinWidth(false);
-              setBinWidthInput(formatBinWidthInput(binWidth));
+              setIsEditingBin(false);
+              setBinInput(formatHistogramBinInput(logX, binWidth, pointsPerDecade));
               event.currentTarget.blur();
             }
           }}
@@ -162,7 +186,8 @@ function HistogramChart({
   const first = histogram.series[0];
   const last = histogram.series[histogram.series.length - 1];
   const xTicks = createTicks(first.binStart, last.binEnd, 4, logX);
-  const countTicks = createTicks(0, histogram.maxCount, 3, false);
+  const beforeCountTicks = createTicks(0, histogram.beforeMaxCount, 3, false);
+  const afterCountTicks = createTicks(0, histogram.afterMaxCount, 3, false);
   const percentTicks = [25, 50, 75, 100];
 
   return (
@@ -179,9 +204,10 @@ function HistogramChart({
         width={width}
         height={height}
         pad={pad}
+        countMax={histogram.beforeMaxCount}
         logX={logX}
         xTicks={xTicks}
-        countTicks={countTicks}
+        countTicks={beforeCountTicks}
         percentTicks={percentTicks}
       />
       <SingleHistogramChart
@@ -196,9 +222,10 @@ function HistogramChart({
         width={width}
         height={height}
         pad={pad}
+        countMax={histogram.afterMaxCount}
         logX={logX}
         xTicks={xTicks}
-        countTicks={countTicks}
+        countTicks={afterCountTicks}
         percentTicks={percentTicks}
       />
     </div>
@@ -220,6 +247,7 @@ type SingleHistogramChartProps = {
   width: number;
   height: number;
   pad: { top: number; right: number; bottom: number; left: number };
+  countMax: number;
   logX: boolean;
   xTicks: number[];
   countTicks: number[];
@@ -245,6 +273,7 @@ function SingleHistogramChart({
   width,
   height,
   pad,
+  countMax,
   logX,
   xTicks,
   countTicks,
@@ -277,7 +306,7 @@ function SingleHistogramChart({
     return () => observer.disconnect();
   }, [height, width]);
 
-  const geometry = createChartGeometry(histogram, logX, size.width, size.height, pad);
+  const geometry = createChartGeometry(histogram, countMax, logX, size.width, size.height, pad);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -370,6 +399,7 @@ type DrawHistogramOptions = {
 
 function createChartGeometry(
   histogram: HistogramData,
+  countMax: number,
   logX: boolean,
   width: number,
   height: number,
@@ -388,7 +418,7 @@ function createChartGeometry(
     return pad.left + ((xValue - minX) / xRange) * plotWidth;
   };
   const scaleCountY = (value: number) =>
-    pad.top + plotHeight - (value / Math.max(histogram.maxCount, 1)) * plotHeight;
+    pad.top + plotHeight - (value / Math.max(countMax, 1)) * plotHeight;
   const scalePercentY = (value: number) => pad.top + plotHeight - (value / 100) * plotHeight;
 
   return {
@@ -608,6 +638,10 @@ function getCountValue(bin: HistogramSeries, key: HistogramCountKey): number {
 
 function getCumulativeValue(bin: HistogramSeries, key: HistogramCumulativeKey): number {
   return key === "beforeCumulative" ? bin.beforeCumulative : bin.afterCumulative;
+}
+
+function formatHistogramBinInput(logX: boolean, binWidth: number, pointsPerDecade: number): string {
+  return logX ? String(pointsPerDecade) : formatBinWidthInput(binWidth);
 }
 
 function formatBinWidthInput(value: number): string {

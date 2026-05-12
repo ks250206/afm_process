@@ -6,7 +6,10 @@ import { useHistogramWorker } from "./hooks/useHistogramWorker";
 import { createHitachiCsvBlob, decodeAfmCsvDocument, type AfmCsvDocument } from "./lib/afmCsv";
 import { downloadBlob, downloadText } from "./lib/download";
 import { getErrorMessage } from "./lib/errors";
-import { DEFAULT_HISTOGRAM_BIN_WIDTH } from "./lib/histogramSettings";
+import {
+  DEFAULT_HISTOGRAM_BIN_WIDTH,
+  DEFAULT_HISTOGRAM_POINTS_PER_DECADE,
+} from "./lib/histogramSettings";
 import {
   getRegionLabel,
   hitRegion,
@@ -40,6 +43,9 @@ function App() {
   const [dragOperation, setDragOperation] = useState<DragOperation | null>(null);
   const [dragPreview, setDragPreview] = useState<Rect | null>(null);
   const [histogramBinWidth, setHistogramBinWidth] = useState(DEFAULT_HISTOGRAM_BIN_WIDTH);
+  const [histogramPointsPerDecade, setHistogramPointsPerDecade] = useState(
+    DEFAULT_HISTOGRAM_POINTS_PER_DECADE,
+  );
   const [showHistogramCount, setShowHistogramCount] = useState(true);
   const [showHistogramCumulative, setShowHistogramCumulative] = useState(true);
   const [histogramLogX, setHistogramLogX] = useState(false);
@@ -92,6 +98,7 @@ function App() {
     image,
     processed?.after ?? null,
     histogramBinWidth,
+    histogramPointsPerDecade,
     histogramLogX,
   );
   const selectedRegion = regions.find((region) => region.id === selectedRegionId) ?? null;
@@ -477,6 +484,8 @@ function App() {
                 histogramError={histogram.error}
                 binWidth={histogramBinWidth}
                 onBinWidthChange={setHistogramBinWidth}
+                pointsPerDecade={histogramPointsPerDecade}
+                onPointsPerDecadeChange={setHistogramPointsPerDecade}
                 showCount={showHistogramCount}
                 onShowCountChange={setShowHistogramCount}
                 showCumulative={showHistogramCumulative}
