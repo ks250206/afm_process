@@ -12,8 +12,10 @@
     "fmt:check": "oxfmt --check src scripts vite.config.ts",
     "check": "pnpm lint && pnpm test && pnpm build",
     "preview": "vite preview",
-    "binary:build": "pnpm build && bun scripts/build-binary.ts",
-    "binary:build:windows-x64": "pnpm build && bun scripts/build-binary.ts --target bun-windows-x64"
+    "binary:build": "pnpm build && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o bin/afmprocess .",
+    "binary:build:windows-x64": "pnpm build && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/afmprocess-windows-x64.exe .",
+    "binary:build:bun": "pnpm build && bun scripts/build-binary.ts",
+    "binary:build:bun-windows-x64": "pnpm build && bun scripts/build-binary.ts --target bun-windows-x64"
   },
   "dependencies": {
     "encoding-japanese": "^2.2.0",

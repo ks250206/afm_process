@@ -12,14 +12,14 @@ AFM5300E CSV をブラウザ内で読み込み、矩形マスクを使って行�
 - Histogram の linear / log x-axis、log count y-axis、CSV / PNG 出力
 - 補正後 AFM CSV 出力
 - Screen HTML / Report HTML 出力
-- Bun executable による単体バイナリ配布
+- Go executable による単体バイナリ配布
 
 ## Stack
 
 - Vite + React + TypeScript
 - Tailwind CSS
 - Oxlint / Oxfmt
-- Bun executable build
+- Go executable build
 
 ## Development
 
@@ -58,6 +58,13 @@ Build a Windows x86_64 executable:
 
 ```sh
 pnpm binary:build:windows-x64
+```
+
+Bun executable build scripts are also kept as explicit alternatives:
+
+```sh
+pnpm binary:build:bun
+pnpm binary:build:bun-windows-x64
 ```
 
 Output files are written under `bin/` and are not tracked by git.
