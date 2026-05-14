@@ -13,6 +13,7 @@
     "check": "pnpm lint && pnpm test && pnpm build",
     "preview": "vite preview",
     "binary:build": "pnpm build && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o bin/afmprocess .",
+    "binary:build:macos-x64": "pnpm build && CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/afmprocess-macos-x64 .",
     "binary:build:windows-x64": "pnpm build && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o bin/afmprocess-windows-x64.exe .",
     "binary:build:bun": "pnpm build && bun scripts/build-binary.ts",
     "binary:build:bun-windows-x64": "pnpm build && bun scripts/build-binary.ts --target bun-windows-x64"

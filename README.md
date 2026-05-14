@@ -54,9 +54,10 @@ pnpm binary:build
 ./bin/afmprocess
 ```
 
-Build a Windows x86_64 executable:
+Build Intel Mac and Windows x86_64 executables:
 
 ```sh
+pnpm binary:build:macos-x64
 pnpm binary:build:windows-x64
 ```
 
